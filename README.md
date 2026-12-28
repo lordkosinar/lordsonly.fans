@@ -10,10 +10,10 @@ Nová appka sa pridáva až po Adamovom súhlase, keď je hotová.
 
 1. V `docs/index.html` skopírujte jedno `<li data-app>` v zozname `apps`.
 2. Zmeňte názov (`data-app`, text a `href`/`id` malými písmenami), krátky popis, text, postup inštalácie a odkaz. Majú sedieť s tým, čo appka naozaj vie.
-3. Do `data-rain` dajte pár slov malými písmenami, bez diakritiky. Padajú v daždi, keď je appka vybraná.
-4. Ak je appka o niečom inom ako doteraz, upravte aj vetu v hlavičke, `title`, `description` a `og:description`.
+3. Do `data-rain` dajte pár slov malými písmenami, bez diakritiky. Padajú v daždi, keď je appka vybraná. `data-color` a `--app` je farba zvýraznenia z appky, prefarbí sa ňou dážď aj tlačidlo.
+4. Doplňte názov do `description` v hlavičke stránky.
 
-Príkazy konzoly a `help` si názvy berú zo zoznamu samy. Adresa `lordsonly.fans/#trax` otvorí stránku rovno s vypísanou appkou.
+Príkazy konzoly a `help` si názvy berú zo zoznamu samy, ostatné príkazy sú v poli `commands` v `docs/site.js`. Adresa `lordsonly.fans/#trax` otvorí stránku rovno s vypísanou appkou.
 
 ## Doména
 

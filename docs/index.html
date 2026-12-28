@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Lords Only: web apps for music, training and the TV</title>
-  <meta name="description" content="Trax, iGainz and Kodifi. Three web apps that open in the browser.">
+  <title>Lords Only: webapps built with AI</title>
+  <meta name="description" content="Webapps built with AI: Trax, iGainz and Kodifi.">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://www.lordsonly.fans/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://www.lordsonly.fans/">
   <meta property="og:title" content="Lords Only">
-  <meta property="og:description" content="Web apps for music, training and the TV.">
+  <meta property="og:description" content="Webapps built with AI">
   <meta property="og:image" content="https://www.lordsonly.fans/share.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -23,16 +23,10 @@
 
   <div class="terminal">
     <header>
-      <!-- A crown, one path square is one pixel -->
-      <svg class="crown" data-dim viewBox="0 0 9 7" shape-rendering="crispEdges" aria-hidden="true">
-        <path fill="#e8ffee" d="M0 0h1v1H0zM4 0h1v1H4zM8 0h1v1H8z"/>
-        <path fill="#39ff7a" d="M0 1h1v1H0zM4 1h1v1H4zM8 1h1v1H8zM0 2h2v1H0zM3 2h3v1H3zM7 2h2v1H7z"/>
-        <path fill="#1fc257" d="M0 3h9v1H0zM0 4h9v1H0z"/>
-        <path fill="#0f7a35" d="M0 6h9v1H0z"/>
-      </svg>
+      <canvas id="swords" data-dim width="60" height="40" aria-hidden="true"></canvas>
       <div>
         <h1 data-dim>Lords Only</h1>
-        <p class="quiet" data-dim>Web apps for music, training and the TV</p>
+        <p class="quiet" data-dim>webapps built with AI</p>
         <p class="quiet" data-dim>Click an app, or type its name</p>
       </div>
     </header>
@@ -40,10 +34,11 @@
     <main>
       <!--
         One <li> is one app. To add an app, copy a <li> and change the id, the name, the texts and the link.
-        data-rain holds the words that fall in the rain while the app is selected.
+        data-rain holds the words that fall in the rain while the app is selected,
+        data-color and --app the highlight color of the app.
       -->
       <ul id="apps">
-        <li data-app="Trax" data-rain="trax songs albums favorites offline">
+        <li data-app="Trax" data-color="f2c14e" style="--app: #f2c14e" data-rain="trax songs albums favorites offline">
           <p data-dim><a class="name" href="#trax">Trax</a> <span class="what">offline music player</span></p>
           <div class="sheet" id="trax">
             <p>Plays your own recordings, even with no connection.</p>
@@ -57,7 +52,7 @@
             <p><a class="open" href="https://trax.lordsonly.fans/">Open Trax</a></p>
           </div>
         </li>
-        <li data-app="iGainz" data-rain="igainz squat bench deadlift sets reps 80kg">
+        <li data-app="iGainz" data-color="10b981" style="--app: #10b981" data-rain="igainz squat bench deadlift sets reps 80kg">
           <p data-dim><a class="name" href="#igainz">iGainz</a> <span class="what">training log with an AI coach</span></p>
           <div class="sheet" id="igainz">
             <p>Plans your next workout from your last one and works without signal.</p>
@@ -72,7 +67,7 @@
             <p><a class="open" href="https://igainz.lordsonly.fans/">Open iGainz</a></p>
           </div>
         </li>
-        <li data-app="Kodifi" data-rain="kodifi play pause stop volume subtitles ok">
+        <li data-app="Kodifi" data-color="ff6544" style="--app: #ff6544" data-rain="kodifi play pause stop volume subtitles ok">
           <p data-dim><a class="name" href="#kodifi">Kodifi</a> <span class="what">remote control for Kodi</span></p>
           <div class="sheet" id="kodifi">
             <p>Controls Kodi on your TV from the browser: playback, volume, subtitles, files.</p>
@@ -102,6 +97,8 @@
         <button type="button" id="toggle">rain on</button>
       </div>
     </form>
+
+    <footer class="quiet"><p data-dim>© 2026 Lords Only. All rights reserved.</p></footer>
   </div>
 </body>
 </html>

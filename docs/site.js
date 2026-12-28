@@ -14,12 +14,15 @@ const rain = (() => {
   const LEVELS = 14;         // brightness steps drawn ahead into the atlas
   const STEP = 55;           // ms between two steps of the rain
   const FADE = 0.93;         // how much light a cell keeps after a step
+  const colors = [[20, 225, 95], ...apps.map((a) => a.dataset.color.match(/\w\w/g).map((c) => parseInt(c, 16)))];
   const BEHIND_TEXT = 0.1;   // light left behind text, so that it stays readable
 
   let cell, cols, rows, scale;
-  let light, glyph, dim, drops;
+  let light, glyph, tint, dim, drops;
   let atlas, glyphs, index;
   let words = null;
+  let color = 0;             // 0 is the green rain, then one color for every app
+  let hurry = 0;             // steps left in which the picture changes quickly
   let timer = 0;
 
   function buildAtlas() {
@@ -29,19 +32,21 @@ const rain = (() => {
     const size = Math.ceil(cell * scale);
     atlas = document.createElement('canvas');
     atlas.width = size * glyphs.length;
-    atlas.height = size * (LEVELS + 1);
+    atlas.height = size * (LEVELS + 1) * colors.length;
     const ink = atlas.getContext('2d');
     ink.textAlign = 'center';
     ink.textBaseline = 'middle';
-    for (let level = 0; level <= LEVELS; level++) {
+    for (let step = 0; step < (LEVELS + 1) * colors.length; step++) {
+      const level = step % (LEVELS + 1);
+      const rgb = colors[Math.floor(step / (LEVELS + 1))];
       const head = level === LEVELS;
       const power = (level + 1) / LEVELS;
-      ink.fillStyle = head ? '#e8ffee' : `rgb(${20 * power} ${225 * power} ${95 * power})`;
+      ink.fillStyle = `rgb(${rgb.map((c) => (head ? c + (255 - c) * 0.6 : c * power)).join(' ')})`;
       glyphs.forEach((g, i) => {
         const kana = KANA.includes(g);
         ink.font = kana ? `${size * 0.86}px "Rain Kana", monospace` : `700 ${size * 0.8}px ui-monospace, Menlo, Consolas, monospace`;
         ink.save();
-        ink.translate((i + 0.5) * size, (level + 0.5) * size);
+        ink.translate((i + 0.5) * size, (step + 0.5) * size);
         // Mirrored signs, as in the film. Words stay readable.
         if (kana) ink.scale(-1, 1);
         ink.fillText(g, 0, 0);
@@ -60,17 +65,21 @@ const rain = (() => {
 
   const newDrop = (col, anywhere) => ({
     col,
-    row: anywhere ? Math.random() * rows * 1.4 - rows * 0.4 : -Math.random() * rows * 0.5,
-    speed: 0.35 + Math.random() * 0.65,
+    row: anywhere ? Math.random() * rows * 2 - rows : -Math.random() * rows,
+    speed: 0.25 + Math.random() * 0.5,
   });
 
   function step() {
     for (let i = 0; i < light.length; i++) {
       if (light[i] < 0.03) { light[i] = 0; continue; }
       light[i] *= FADE;
-      // After a selection the whole picture turns into words within a second.
-      if (Math.random() < (words ? 0.12 : 0.015)) glyph[i] = glyphAt(i % cols, Math.floor(i / cols));
+      // After a selection the whole picture takes the new words and color within a second.
+      if (Math.random() < (hurry ? 0.14 : 0.015)) {
+        glyph[i] = glyphAt(i % cols, Math.floor(i / cols));
+        tint[i] = color;
+      }
     }
+    if (hurry) hurry--;
     for (const drop of drops) {
       const from = Math.floor(drop.row);
       drop.row += drop.speed;
@@ -79,20 +88,21 @@ const rain = (() => {
         const i = to * cols + drop.col;
         light[i] = 1;
         glyph[i] = glyphAt(drop.col, to);
+        tint[i] = color;
       }
       if (to > rows) Object.assign(drop, newDrop(drop.col, false));
     }
   }
 
   function draw() {
-    const size = atlas.height / (LEVELS + 1);
+    const size = atlas.width / glyphs.length;
     pen.clearRect(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < light.length; i++) {
       if (!light[i] || glyph[i] < 0) continue;
       const shown = light[i] * dim[i];
       if (shown < 0.03) continue;
       const level = shown > 0.97 ? LEVELS : Math.min(LEVELS - 1, Math.floor(shown * LEVELS * 0.8));
-      pen.drawImage(atlas, glyph[i] * size, level * size, size, size,
+      pen.drawImage(atlas, glyph[i] * size, (tint[i] * (LEVELS + 1) + level) * size, size, size,
         (i % cols) * size, Math.floor(i / cols) * size, size, size);
     }
   }
@@ -122,7 +132,7 @@ const rain = (() => {
     // iOS changes the height all the time while its toolbar hides. Keep the picture then.
     const same = atlas && nextCell === cell && nextScale === scale && nextCols === cols;
     if (same && nextRows === rows) return measureText();
-    const old = same ? { light, glyph } : null;
+    const old = same ? { light, glyph, tint } : null;
     [cell, scale, cols, rows] = [nextCell, nextScale, nextCols, nextRows];
     const size = Math.ceil(cell * scale);
     canvas.width = Math.round(width * size / cell);
@@ -130,10 +140,12 @@ const rain = (() => {
     if (!same) buildAtlas();
     light = new Float32Array(cols * rows);
     glyph = new Int16Array(cols * rows);
+    tint = new Uint8Array(cols * rows);
     dim = new Float32Array(cols * rows);
     if (old) {
       light.set(old.light.subarray(0, light.length));
       glyph.set(old.glyph.subarray(0, glyph.length));
+      tint.set(old.tint.subarray(0, tint.length));
     } else {
       drops = Array.from({ length: cols }, (_, col) => newDrop(col, true));
       for (let i = 0; i < 60; i++) step();
@@ -162,7 +174,12 @@ const rain = (() => {
       new ResizeObserver(measureText).observe(document.querySelector('.terminal'));
       addEventListener('scroll', measureText, { passive: true });
     },
-    say(text) { words = text ? text.split(' ') : null; },
+    // The rain takes the words and the color of an app, or goes back to green signs.
+    show(app) {
+      words = app ? app.dataset.rain.split(' ') : null;
+      color = apps.indexOf(app) + 1;
+      hurry = 45;
+    },
     measureText,
     play,
     pause,
@@ -184,16 +201,15 @@ stillWanted.addEventListener('change', () => setRain(!calm()));
 const input = $('command');
 const log = $('log');
 const mouse = matchMedia('(hover: hover) and (pointer: fine)');
-let selected = null;
-let quietTimer = 0;
+let selected = null;   // the app under the mouse or chosen by the arrows, otherwise the printed one
+let printed = null;    // the app whose description was printed last
 
-function select(app, forMs = 0) {
-  clearTimeout(quietTimer);
-  if (forMs) quietTimer = setTimeout(() => select(null), forMs);
+function select(app) {
+  app ??= printed;
   if (selected === app) return;
   selected = app;
   for (const a of apps) a.classList.toggle('selected', a === app);
-  rain.say(app?.dataset.rain);
+  rain.show(app);
 }
 
 const find = (text) => {
@@ -233,41 +249,96 @@ function show(app, typed = app.dataset.app.toLowerCase()) {
   } else {
     print(typed, [...app.querySelector('.sheet').children].map((n) => n.cloneNode(true)));
     log.lastElementChild.dataset.shows = app.dataset.app;
+    log.lastElementChild.style.setProperty('--app', `#${app.dataset.color}`);
   }
-  select(app, 5000);
+  printed = app;
+  select(app);
 }
 
 /* ---------- Commands ---------- */
 
 const names = () => apps.map((a) => a.dataset.app).join(', ');
-const commands = {
-  help: () => print('help', [
-    line(`${names()}: what it does and how to install it`),
-    line('open <app>: go straight to the app'),
-    line('rain: stop or start the rain'),
-    line('clear: clean the screen'),
+
+// The address is put together here, so that robots collecting addresses do not find it in the page.
+const MAIL = ['adam.kosinar', 'gmail.com'].join('@');
+const INSTAGRAM = 'https://www.instagram.com/lordkosinar/';
+const GITHUB = 'https://github.com/lordkosinar';
+
+// A line with a name on the left and a text, a link or a button on the right
+function row(left, right) {
+  const p = line('');
+  const name = document.createElement('span');
+  name.className = 'left';
+  name.append(left);
+  p.append(name, ' ', right);
+  return p;
+}
+function link(text, href) {
+  const a = document.createElement('a');
+  a.className = 'link';
+  a.href = href;
+  a.textContent = text;
+  return a;
+}
+function button(command) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'link';
+  b.textContent = command;
+  b.addEventListener('click', () => run(command));
+  return b;
+}
+function go(typed, what, href) {
+  print(typed, [line(`Opening ${what}`)]);
+  location.href = href;
+}
+
+// [name, what help says about it, what it does]
+const commands = [
+  ['apps', 'list all apps', () => print('apps', apps.map((a) => row(button(a.dataset.app), a.querySelector('.what').textContent)))],
+  ['open <app>', 'go straight to an app, for example: open trax'],
+  ['about', 'what this place is', () => print('about', [
+    line('Lords Only is the home of webapps made by @lordkosinar.'),
+    line('They are built with AI and run in the browser, with no app store.'),
+  ])],
+  ['contact', 'Instagram and email', () => print('contact', [
+    row('Instagram', link('@lordkosinar', INSTAGRAM)),
+    row('Email', link(MAIL, `mailto:${MAIL}`)),
+  ])],
+  ['instagram', 'open my Instagram', () => go('instagram', 'Instagram', INSTAGRAM)],
+  ['email', 'write me an email', () => go('email', `an email to ${MAIL}`, `mailto:${MAIL}`)],
+  ['github', 'see the source code', () => go('github', 'GitHub', GITHUB)],
+  ['share', 'copy the address of this page', async () => {
+    const address = 'https://www.lordsonly.fans/';
+    try {
+      await navigator.clipboard.writeText(address);
+      print('share', [line(`Copied: ${address}`)]);
+    } catch { print('share', [line(address)]); }
+  }],
+  ['rain', 'stop or start the rain', () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); }],
+  ['clear', 'clean the screen', () => { log.replaceChildren(); scrollTo(0, 0); rain.measureText(); }],
+  ['help', 'show this list', () => print('help', [
+    row(button(apps[0].dataset.app), `what an app does and how to install it, also ${apps.slice(1).map((a) => a.dataset.app).join(', ')}`),
+    ...commands.map(([name, text]) => row(name.includes(' ') ? name : button(name), text)),
     line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
-  ]),
-  apps: () => print('apps', apps.map((a) => line(`${a.dataset.app}: ${a.querySelector('.what').textContent}`))),
-  rain: () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); },
-  clear: () => { log.replaceChildren(); scrollTo(0, 0); rain.measureText(); },
-};
-commands['?'] = commands.help;
-commands.ls = commands.apps;
+  ])],
+];
+const OTHER_NAMES = { '?': 'help', ls: 'apps', mail: 'email', ig: 'instagram', cls: 'clear', source: 'github' };
 
 function run(typed) {
   const text = typed.trim();
   const word = text.toLowerCase();
   if (!text) { if (selected) show(selected); return; }
-  if (Object.hasOwn(commands, word)) { select(null); commands[word](); return; }
+  const command = commands.find(([name]) => name === (Object.hasOwn(OTHER_NAMES, word) ? OTHER_NAMES[word] : word));
+  if (command) { printed = null; select(null); command[2](); return; }
   const target = /^(?:open|run|start|cd)\s+(.+)$/.exec(word);
   const app = find(target ? target[1] : word);
   if (!app) {
+    printed = null;
     select(null);
     print(text, [line(`There is no app or command "${text}". Apps: ${names()}. Type help for commands.`)]);
   } else if (target) {
-    print(text, [line(`Opening ${app.dataset.app}`)]);
-    location.href = app.querySelector('.open').href;
+    go(text, app.dataset.app, app.querySelector('.open').href);
   } else show(app, text);
 }
 
@@ -298,13 +369,109 @@ input.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') { input.value = ''; select(null); }
 });
 
-$('help').addEventListener('click', () => commands.help());
+$('help').addEventListener('click', () => run('help'));
 $('toggle').addEventListener('click', () => setRain(!rain.running));
 
 // As in a terminal, a click anywhere returns to the prompt. Not on a phone, where the keyboard would jump out.
 document.addEventListener('click', (e) => {
-  if (mouse.matches && e.detail && !e.target.closest('.open') && getSelection().isCollapsed) input.focus({ preventScroll: true });
+  if (mouse.matches && e.detail && !e.target.closest('a[href^="http"], a[href^="mailto"]') && getSelection().isCollapsed) input.focus({ preventScroll: true });
 });
+
+/* ---------- Two swords clash, once when the page opens ---------- */
+
+(function swords() {
+  const canvas = $('swords');
+  const pen = canvas.getContext('2d');
+  const { width: W, height: H } = canvas;
+  const REST = Math.PI / 4;
+  const CROSS = { x: W / 2, y: 18 };   // where the blades meet
+  const REACH = 20;                    // from the end of the handle to that place
+  const hilt = { x: REACH * Math.sin(REST), y: CROSS.y + REACH * Math.cos(REST) };
+  const FIRST = 380;                   // ms of the two strikes
+  const SECOND = 860;
+  const END = 2100;
+  let sparks = [];
+
+  // The color of a sword: u goes from the handle to the tip, v across the blade.
+  function sword(u, v) {
+    const side = Math.abs(v);
+    if (u < 0 || u > 33) return null;
+    if (u < 2) return side < 1.4 ? '#39ff7a' : null;
+    if (u < 7) return side < 1 ? '#0f7a35' : null;
+    if (u < 9) return side < 4.6 ? '#39ff7a' : null;
+    if (side > Math.min(1.6, (33 - u) * 0.5)) return null;
+    return v < 0 ? '#f2fff5' : '#8fc7a2';
+  }
+
+  // Every pixel asks which part of the sword it shows, so the swords stay made of pixels at any angle.
+  function drawSword(angle, mirrored) {
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = (mirrored ? W - 1 - x : x) + 0.5 - (CROSS.x - hilt.x);
+        const dy = y + 0.5 - hilt.y;
+        const color = sword(dx * sin - dy * cos, dx * cos + dy * sin);
+        if (color) { pen.fillStyle = color; pen.fillRect(x, y, 1, 1); }
+      }
+    }
+  }
+
+  const mix = (from, to, t) => from + (to - from) * Math.min(1, Math.max(0, t));
+  function angleAt(ms) {
+    if (ms < FIRST) return mix(-0.75, REST, (ms / FIRST) ** 3);
+    if (ms < 600) return mix(REST, 0.15, 1 - (1 - (ms - FIRST) / 220) ** 2);
+    if (ms < SECOND) return mix(0.15, REST, ((ms - 600) / 260) ** 3);
+    const after = ms - SECOND;
+    return REST - 0.12 * Math.exp(-after / 90) * Math.abs(Math.sin(after / 45));
+  }
+
+  function strike(count) {
+    for (let i = 0; i < count; i++) {
+      const way = Math.random() * Math.PI * 2;
+      const speed = 12 + Math.random() * 48;
+      sparks.push({ x: CROSS.x, y: CROSS.y, vx: Math.cos(way) * speed, vy: Math.sin(way) * speed - 16, life: 0.35 + Math.random() * 0.65, age: 0 });
+    }
+  }
+
+  function draw(ms) {
+    pen.clearRect(0, 0, W, H);
+    drawSword(angleAt(ms), true);
+    drawSword(angleAt(ms), false);
+    const flash = Math.min(...[FIRST, SECOND].map((t) => (ms >= t ? ms - t : Infinity)));
+    if (flash < 110) {
+      const r = flash < 50 ? 5 : 3;
+      pen.fillStyle = '#fff';
+      pen.fillRect(CROSS.x - r, CROSS.y - 1, r * 2, 2);
+      pen.fillRect(CROSS.x - 1, CROSS.y - r, 2, r * 2);
+      pen.fillRect(CROSS.x - 2, CROSS.y - 2, 4, 4);
+    }
+    for (const s of sparks) {
+      const t = s.age / s.life;
+      pen.fillStyle = t < 0.25 ? '#fffbe0' : t < 0.55 ? '#ffd34d' : t < 0.8 ? '#ff8a2b' : '#a3380f';
+      pen.fillRect(Math.floor(s.x), Math.floor(s.y), 1, 1);
+    }
+  }
+
+  if (calm()) { draw(1e6); return; }
+  let start = 0;
+  let before = 0;
+  let strikes = 0;
+  function frame(now) {
+    // In a background tab this waits, so the clash starts when the page is really seen.
+    if (!start) { start = now + 350; before = start; }
+    const ms = Math.max(0, now - start);
+    const dt = Math.min(0.05, Math.max(0, now - before) / 1000);
+    before = Math.max(before, now);
+    if (strikes === 0 && ms >= FIRST) { strikes = 1; strike(26); }
+    if (strikes === 1 && ms >= SECOND) { strikes = 2; strike(44); }
+    for (const s of sparks) { s.age += dt; s.vy += 70 * dt; s.x += s.vx * dt; s.y += s.vy * dt; }
+    sparks = sparks.filter((s) => s.age < s.life);
+    draw(ms);
+    if (ms < END || sparks.length) requestAnimationFrame(frame); else draw(1e6);
+  }
+  requestAnimationFrame(frame);
+})();
 
 /* ---------- Start ---------- */
 
