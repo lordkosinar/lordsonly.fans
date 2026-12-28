@@ -1,0 +1,114 @@
+@font-face {
+  font-family: 'Martian Mono';
+  src: url('fonts/martian-mono.woff2') format('woff2');
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Rain Kana';
+  src: url('fonts/rain-kana.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+  --black: #000;
+  --phosphor: #39ff7a;
+  --glow: #e8ffee;
+  --text: #b4f0c6;
+  --quiet: #6fbf89;
+  --edge: clamp(1.25rem, 5vw, 5rem);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html { background: var(--black); -webkit-text-size-adjust: 100%; }
+body {
+  color: var(--text);
+  font: 400 0.9375rem/1.65 'Martian Mono', ui-monospace, Menlo, Consolas, monospace;
+  font-stretch: 87.5%;
+}
+
+#rain { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+.screen {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(1.5rem, env(safe-area-inset-top)) var(--edge) max(1.5rem, env(safe-area-inset-bottom));
+}
+
+header { display: flex; justify-content: space-between; align-items: center; }
+.brand { color: var(--glow); font-weight: 700; }
+#pause {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  cursor: pointer;
+}
+#pause:hover { color: var(--glow); }
+
+main { margin: auto 0; padding: 2.5rem 0; }
+h1 { color: var(--text); font-size: 1.125rem; font-weight: 400; line-height: 1.5; }
+
+.apps { list-style: none; margin-top: clamp(1.5rem, 4vh, 3rem); }
+.apps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0 3rem;
+  align-items: center;
+}
+.apps li + li { margin-top: clamp(1rem, 3vh, 2rem); }
+.apps a {
+  justify-self: start;
+  color: var(--phosphor);
+  font-size: clamp(3.75rem, 11vw, 10rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  text-decoration: none;
+}
+.apps a:hover, .apps a:focus-visible, .apps .match a { color: var(--glow); }
+.about { max-width: 44ch; }
+.needs { color: var(--quiet); }
+
+.plain { display: inline-block; margin-top: 1.5rem; color: var(--phosphor); }
+
+#console { min-height: 4.5rem; }
+#console label { display: flex; align-items: center; gap: 0.75rem; max-width: 34rem; color: var(--phosphor); }
+#command {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--glow);
+  caret-color: var(--phosphor);
+  caret-shape: block;
+  /* iOS zooms the page into fields smaller than 16px */
+  font: inherit;
+  font-size: 1rem;
+}
+#command::placeholder { color: var(--quiet); opacity: 1; }
+#console label:focus-within { box-shadow: 0 2px var(--phosphor); }
+#reply { width: fit-content; min-height: 1.65em; }
+
+:focus-visible { outline: 2px solid var(--glow); outline-offset: 4px; }
+#command:focus-visible { outline: 0; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 48rem) {
+  main { padding: 2rem 0; }
+  .apps li { grid-template-columns: minmax(0, 1fr); }
+  .apps li + li { margin-top: 2rem; }
+  .apps a { font-size: clamp(3.75rem, 21vw, 7rem); }
+  .about { margin-top: 0.25rem; }
+}

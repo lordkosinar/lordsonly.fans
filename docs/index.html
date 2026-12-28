@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lords Only: web apps for music, training and the TV</title>
+  <meta name="description" content="Trax, iGainz and Kodifi. Three web apps that open in the browser.">
+  <meta name="theme-color" content="#000000">
+  <link rel="canonical" href="https://www.lordsonly.fans/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.lordsonly.fans/">
+  <meta property="og:title" content="Lords Only">
+  <meta property="og:description" content="Web apps for music, training and the TV.">
+  <meta property="og:image" content="https://www.lordsonly.fans/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <canvas id="rain" aria-hidden="true"></canvas>
+
+  <div class="screen">
+    <header>
+      <p class="brand" data-dim>Lords Only</p>
+      <button id="pause" type="button" data-dim hidden>Pause rain</button>
+    </header>
+
+    <main>
+      <h1><span data-dim>Web apps for music, training and the TV.</span></h1>
+
+      <!--
+        One <li> is one app. To add an app, copy a <li> and change the link, the name and the text.
+        data-rain holds the words that fall in the rain while the app is selected.
+      -->
+      <ul class="apps">
+        <li>
+          <a href="https://lordkosinar.github.io/Trax/" data-app="Trax" data-rain="trax songs albums favorites offline"><span data-dim>Trax</span></a>
+          <div class="about" data-dim>
+            <p>Plays your own recordings, even with no connection. Songs stay on your phone unless you share them.</p>
+            <p class="needs">Made for iPhone. Add it to your home screen first.</p>
+          </div>
+        </li>
+        <li>
+          <a href="https://igainz.lordsonly.fans/" data-app="iGainz" data-rain="igainz squat bench deadlift sets reps 80kg"><span data-dim>iGainz</span></a>
+          <div class="about" data-dim>
+            <p>A training log that plans your next workout from your last one. An AI coach is there if you want it.</p>
+            <p class="needs">Invite only, sign in with your code. In Slovak.</p>
+          </div>
+        </li>
+        <li>
+          <!-- Kodifi works only over http, see the README. -->
+          <a href="http://kodifi.tv.lordsonly.fans/" data-app="Kodifi" data-rain="kodifi play pause stop volume subtitles ok"><span data-dim>Kodifi</span></a>
+          <div class="about" data-dim>
+            <p>A remote control for Kodi on your TV. Nothing to install in Kodi.</p>
+            <p class="needs">Open it in Safari, on the same network as the TV. In Slovak.</p>
+          </div>
+        </li>
+      </ul>
+    </main>
+
+    <form id="console" autocomplete="off" hidden>
+      <label for="command" data-dim>
+        <span aria-hidden="true">&gt;</span>
+        <span class="hidden">Command</span>
+        <input id="command" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type an app name, or help">
+      </label>
+      <p id="reply" role="status" data-dim></p>
+    </form>
+  </div>
+</body>
+</html>
