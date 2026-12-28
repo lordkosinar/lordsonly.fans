@@ -327,7 +327,8 @@ const OTHER_NAMES = { '?': 'help', ls: 'apps', mail: 'email', ig: 'instagram', c
 
 function run(typed) {
   const text = typed.trim();
-  const word = text.toLowerCase();
+  // /help, help. and Help are all help
+  const word = text.toLowerCase().replace(/^[./\\:>$-]+\s*/, '').replace(/[.!\s]+$/, '') || text;
   if (!text) { if (selected) show(selected); return; }
   const command = commands.find(([name]) => name === (Object.hasOwn(OTHER_NAMES, word) ? OTHER_NAMES[word] : word));
   if (command) { printed = null; select(null); command[2](); return; }

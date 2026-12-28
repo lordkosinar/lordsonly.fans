@@ -15,6 +15,10 @@ Nová appka sa pridáva až po Adamovom súhlase, keď je hotová.
 
 Príkazy konzoly a `help` si názvy berú zo zoznamu samy, ostatné príkazy sú v poli `commands` v `docs/site.js`. Adresa `lordsonly.fans/#trax` otvorí stránku rovno s vypísanou appkou.
 
+## Po zmene `site.js` alebo `style.css`
+
+V `docs/index.html` a `docs/404.html` zmeňte aj číslo za `?v=` pri tomto súbore, stačí akékoľvek nové. Prehliadač si súbory pamätá 10 minút a bez toho by k novej stránke použil starý skript, takže by nešli nové príkazy.
+
 ## Doména
 
 - Adresa je v `docs/CNAME`. `lordsonly.fans` bez www presmeruje GitHub sám.
