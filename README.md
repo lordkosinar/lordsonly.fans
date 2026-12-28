@@ -2,18 +2,18 @@
 
 Rozcestník mojich webových appiek v štýle Matrix konzoly: **https://www.lordsonly.fans/**
 
-Stránka je v priečinku `docs`. Nemá build ani závislosti, písma sú priamo v projekte. Zverejňuje ju GitHub Pages z vetvy `main`, takže každá zmena v nej je hneď na webe.
+Stránka je v priečinku `docs`. Nemá build ani závislosti, text používa systémové písmo konzoly (SF Mono, Menlo, Consolas). Zverejňuje ju GitHub Pages z vetvy `main`, takže každá zmena v nej je hneď na webe.
 
 ## Ako pridať appku
 
 Nová appka sa pridáva až po Adamovom súhlase, keď je hotová.
 
-1. V `docs/index.html` skopírujte jedno `<li>` v zozname `apps`.
-2. Zmeňte odkaz, názov (`data-app` aj text) a popis. Popis a obmedzenia majú sedieť s tým, čo appka naozaj vie.
+1. V `docs/index.html` skopírujte jedno `<li data-app>` v zozname `apps`.
+2. Zmeňte názov (`data-app`, text a `href`/`id` malými písmenami), krátky popis, text, postup inštalácie a odkaz. Majú sedieť s tým, čo appka naozaj vie.
 3. Do `data-rain` dajte pár slov malými písmenami, bez diakritiky. Padajú v daždi, keď je appka vybraná.
-4. Ak je appka o niečom inom ako doteraz, upravte aj vetu v `h1`, `title`, `description` a `og:description`.
+4. Ak je appka o niečom inom ako doteraz, upravte aj vetu v hlavičke, `title`, `description` a `og:description`.
 
-Konzola dole si názvy berie zo zoznamu sama.
+Príkazy konzoly a `help` si názvy berú zo zoznamu samy. Adresa `lordsonly.fans/#trax` otvorí stránku rovno s vypísanou appkou.
 
 ## Doména
 
@@ -37,4 +37,4 @@ Konzola dole si názvy berie zo zoznamu sama.
 cd docs && python3 -m http.server 8000
 ```
 
-Písma Martian Mono a M PLUS 1 Code majú licenciu OFL, je v `docs/fonts`.
+Znaky v daždi sú z písma M PLUS 1 Code s licenciou OFL, je v `docs/fonts`.

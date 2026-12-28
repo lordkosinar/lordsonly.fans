@@ -14,59 +14,93 @@
   <meta property="og:image" content="https://www.lordsonly.fans/share.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.classList.add('js')</script>
   <script src="site.js" defer></script>
 </head>
 <body>
   <canvas id="rain" aria-hidden="true"></canvas>
 
-  <div class="screen">
+  <div class="terminal">
     <header>
-      <p class="brand" data-dim>Lords Only</p>
-      <button id="pause" type="button" data-dim hidden>Pause rain</button>
+      <!-- A crown, one path square is one pixel -->
+      <svg class="crown" data-dim viewBox="0 0 9 7" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#e8ffee" d="M0 0h1v1H0zM4 0h1v1H4zM8 0h1v1H8z"/>
+        <path fill="#39ff7a" d="M0 1h1v1H0zM4 1h1v1H4zM8 1h1v1H8zM0 2h2v1H0zM3 2h3v1H3zM7 2h2v1H7z"/>
+        <path fill="#1fc257" d="M0 3h9v1H0zM0 4h9v1H0z"/>
+        <path fill="#0f7a35" d="M0 6h9v1H0z"/>
+      </svg>
+      <div>
+        <h1 data-dim>Lords Only</h1>
+        <p class="quiet" data-dim>Web apps for music, training and the TV</p>
+        <p class="quiet" data-dim>Click an app, or type its name</p>
+      </div>
     </header>
 
     <main>
-      <h1><span data-dim>Web apps for music, training and the TV.</span></h1>
-
       <!--
-        One <li> is one app. To add an app, copy a <li> and change the link, the name and the text.
+        One <li> is one app. To add an app, copy a <li> and change the id, the name, the texts and the link.
         data-rain holds the words that fall in the rain while the app is selected.
       -->
-      <ul class="apps">
-        <li>
-          <a href="https://trax.lordsonly.fans/" data-app="Trax" data-rain="trax songs albums favorites offline"><span data-dim>Trax</span></a>
-          <div class="about" data-dim>
-            <p>Plays your own recordings, even with no connection. Songs stay on your phone unless you share them.</p>
-            <p class="needs">Made for iPhone. Add it to your home screen first.</p>
+      <ul id="apps">
+        <li data-app="Trax" data-rain="trax songs albums favorites offline">
+          <p data-dim><a class="name" href="#trax">Trax</a> <span class="what">offline music player</span></p>
+          <div class="sheet" id="trax">
+            <p>Plays your own recordings, even with no connection.</p>
+            <p>Songs stay on your phone unless you share them.</p>
+            <h2>Install on iPhone</h2>
+            <ol>
+              <li>Open Trax in Safari.</li>
+              <li>Tap Share, then Add to Home Screen.</li>
+              <li>Open it from the new icon and add your music there.</li>
+            </ol>
+            <p><a class="open" href="https://trax.lordsonly.fans/">Open Trax</a></p>
           </div>
         </li>
-        <li>
-          <a href="https://igainz.lordsonly.fans/" data-app="iGainz" data-rain="igainz squat bench deadlift sets reps 80kg"><span data-dim>iGainz</span></a>
-          <div class="about" data-dim>
-            <p>A training log that plans your next workout from your last one. An AI coach is there if you want it.</p>
-            <p class="needs">Invite only, sign in with your code. In Slovak.</p>
+        <li data-app="iGainz" data-rain="igainz squat bench deadlift sets reps 80kg">
+          <p data-dim><a class="name" href="#igainz">iGainz</a> <span class="what">training log with an AI coach</span></p>
+          <div class="sheet" id="igainz">
+            <p>Plans your next workout from your last one and works without signal.</p>
+            <p>The AI coach is optional. The app is in Slovak.</p>
+            <h2>Install on iPhone</h2>
+            <ol>
+              <li>Open iGainz in Safari.</li>
+              <li>Tap Share, then Add to Home Screen.</li>
+              <li>Open it from the new icon and sign in with your personal code.</li>
+            </ol>
+            <p class="quiet">Invite only: without a code you can't sign in.</p>
+            <p><a class="open" href="https://igainz.lordsonly.fans/">Open iGainz</a></p>
           </div>
         </li>
-        <li>
-          <!-- Kodifi works only over http, see the README. -->
-          <a href="http://kodifi.tv.lordsonly.fans/" data-app="Kodifi" data-rain="kodifi play pause stop volume subtitles ok"><span data-dim>Kodifi</span></a>
-          <div class="about" data-dim>
-            <p>A remote control for Kodi on your TV. Nothing to install in Kodi.</p>
-            <p class="needs">Open it in Safari, on the same network as the TV. In Slovak.</p>
+        <li data-app="Kodifi" data-rain="kodifi play pause stop volume subtitles ok">
+          <p data-dim><a class="name" href="#kodifi">Kodifi</a> <span class="what">remote control for Kodi</span></p>
+          <div class="sheet" id="kodifi">
+            <p>Controls Kodi on your TV from the browser: playback, volume, subtitles, files.</p>
+            <p>Nothing to install in Kodi. The app is in Slovak.</p>
+            <h2>Set up</h2>
+            <ol>
+              <li>In Kodi, open Settings, Services, Control and turn on "Allow remote control from applications on other systems".</li>
+              <li>Open Kodifi in Safari on the same network as the TV. It does not work in Chrome.</li>
+              <li>Tap "Nájsť Kodi v sieti" (find Kodi on the network) and choose your TV.</li>
+            </ol>
+            <!-- Kodifi works only over http, see the README. -->
+            <p><a class="open" href="http://kodifi.tv.lordsonly.fans/">Open Kodifi</a></p>
           </div>
         </li>
       </ul>
+      <div id="log" role="log"></div>
     </main>
 
     <form id="console" autocomplete="off" hidden>
-      <label for="command" data-dim>
-        <span aria-hidden="true">&gt;</span>
+      <label for="command">
+        <span class="mark" aria-hidden="true">&gt;</span>
         <span class="hidden">Command</span>
-        <input id="command" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type an app name, or help">
+        <input id="command" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type an app name">
       </label>
-      <p id="reply" role="status" data-dim></p>
+      <div class="status">
+        <button type="button" id="help">? for help</button>
+        <button type="button" id="toggle">rain on</button>
+      </div>
     </form>
   </div>
 </body>

@@ -2,13 +2,14 @@
 
 const KANA = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789';
 const stillWanted = matchMedia('(prefers-reduced-motion: reduce)');
-const links = [...document.querySelectorAll('[data-app]')];
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const calm = () => stillWanted.matches;
+const apps = [...document.querySelectorAll('[data-app]')];
+const $ = (id) => document.getElementById(id);
 
 /* ---------- Rain ---------- */
 
 const rain = (() => {
-  const canvas = document.getElementById('rain');
+  const canvas = $('rain');
   const pen = canvas.getContext('2d');
   const LEVELS = 14;         // brightness steps drawn ahead into the atlas
   const STEP = 55;           // ms between two steps of the rain
@@ -22,7 +23,7 @@ const rain = (() => {
   let timer = 0;
 
   function buildAtlas() {
-    const latin = new Set(links.flatMap((a) => [...a.dataset.rain.replaceAll(' ', '')]));
+    const latin = new Set(apps.flatMap((a) => [...a.dataset.rain.replaceAll(' ', '')]));
     glyphs = [...new Set([...KANA, ...latin])];
     index = new Map(glyphs.map((g, i) => [g, i]));
     const size = Math.ceil(cell * scale);
@@ -38,7 +39,7 @@ const rain = (() => {
       ink.fillStyle = head ? '#e8ffee' : `rgb(${20 * power} ${225 * power} ${95 * power})`;
       glyphs.forEach((g, i) => {
         const kana = KANA.includes(g);
-        ink.font = kana ? `${size * 0.86}px "Rain Kana", monospace` : `700 ${size * 0.8}px "Martian Mono", monospace`;
+        ink.font = kana ? `${size * 0.86}px "Rain Kana", monospace` : `700 ${size * 0.8}px ui-monospace, Menlo, Consolas, monospace`;
         ink.save();
         ink.translate((i + 0.5) * size, (level + 0.5) * size);
         // Mirrored signs, as in the film. Words stay readable.
@@ -154,11 +155,11 @@ const rain = (() => {
   return {
     async start() {
       try {
-        await Promise.all([document.fonts.load('16px "Rain Kana"', KANA), document.fonts.load('700 16px "Martian Mono"')]);
+        await document.fonts.load('16px "Rain Kana"', KANA);
       } catch { /* the rain falls in the system font */ }
       resize();
       new ResizeObserver(resize).observe(canvas);
-      new ResizeObserver(measureText).observe(document.querySelector('.screen'));
+      new ResizeObserver(measureText).observe(document.querySelector('.terminal'));
       addEventListener('scroll', measureText, { passive: true });
     },
     say(text) { words = text ? text.split(' ') : null; },
@@ -169,85 +170,149 @@ const rain = (() => {
   };
 })();
 
-/* ---------- Pause button ---------- */
+/* ---------- Rain switch ---------- */
 
-const pauseButton = document.getElementById('pause');
 function setRain(on) {
   if (on) rain.play(); else rain.pause();
-  pauseButton.textContent = on ? 'Pause rain' : 'Start rain';
+  $('toggle').textContent = on ? 'rain on' : 'rain off';
   rain.measureText();
 }
-pauseButton.addEventListener('click', () => setRain(!rain.running));
-stillWanted.addEventListener('change', () => setRain(!stillWanted.matches));
-
-/* ---------- App names appear out of the rain, once ---------- */
-
-function decode(link, delay) {
-  const target = link.firstElementChild;
-  const name = link.dataset.app;
-  const letters = [...name];
-  link.setAttribute('aria-label', name);
-  const started = performance.now() + delay;
-  const frame = (now) => {
-    const done = Math.floor((now - started) / 110);
-    if (done >= letters.length) { target.textContent = name; link.removeAttribute('aria-label'); return; }
-    target.textContent = letters.map((l, i) => (i < done ? l : pick('01<>/=+*#%$&{}[]'))).join('');
-    setTimeout(() => requestAnimationFrame(frame), 45);
-  };
-  requestAnimationFrame(frame);
-}
+stillWanted.addEventListener('change', () => setRain(!calm()));
 
 /* ---------- Selecting an app ---------- */
 
+const input = $('command');
+const log = $('log');
+const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 let selected = null;
-function select(link) {
-  if (selected === link) return;
-  selected = link;
-  for (const l of links) l.closest('li').classList.toggle('match', l === link);
-  rain.say(link?.dataset.rain);
-}
-for (const link of links) {
-  // A touch also sends these, and then the selection would stay on after the tap.
-  link.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') select(link); });
-  link.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') select(null); });
-  link.addEventListener('focus', () => select(link));
-  link.addEventListener('blur', () => select(null));
+let quietTimer = 0;
+
+function select(app, forMs = 0) {
+  clearTimeout(quietTimer);
+  if (forMs) quietTimer = setTimeout(() => select(null), forMs);
+  if (selected === app) return;
+  selected = app;
+  for (const a of apps) a.classList.toggle('selected', a === app);
+  rain.say(app?.dataset.rain);
 }
 
-/* ---------- Console ---------- */
+const find = (text) => {
+  const name = text.trim().toLowerCase().replace(/^\.?\/+/, '');
+  return name ? apps.find((a) => a.dataset.app.toLowerCase().startsWith(name)) ?? null : null;
+};
 
-const form = document.getElementById('console');
-const input = document.getElementById('command');
-const reply = document.getElementById('reply');
-const names = links.map((l) => l.dataset.app).join(', ');
+/* ---------- Printing ---------- */
 
-const clean = (text) => text.trim().toLowerCase().replace(/^(open|cd|run|start)\s+/, '').replace(/^\.?\/+/, '');
-function find(text) {
-  const name = clean(text);
-  return name ? links.find((l) => l.dataset.app.toLowerCase().startsWith(name)) ?? null : null;
+const line = (text, className) => {
+  const p = document.createElement('p');
+  p.textContent = text;
+  if (className) p.className = className;
+  return p;
+};
+
+// Prints the typed command and the lines of its answer, one after another.
+function print(typed, nodes) {
+  const entry = document.createElement('div');
+  entry.className = 'entry';
+  entry.append(line(`> ${typed}`, 'typed'), ...nodes);
+  const lines = [...entry.querySelectorAll('p, h2, ol li')];
+  lines.forEach((l) => { l.dataset.dim = ''; });
+  log.append(entry);
+  if (!calm()) {
+    lines.forEach((l, i) => l.animate({ visibility: ['hidden', 'visible'] },
+      { duration: i * 45, easing: 'step-end', fill: 'none' }));
+  }
+  entry.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  rain.measureText();
 }
-function answer(text) { reply.textContent = text; rain.measureText(); }
 
-input.addEventListener('input', () => { select(find(input.value)); answer(''); });
-input.addEventListener('blur', () => select(null));
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const command = input.value.trim().toLowerCase();
-  if (!command) return;
-  const link = find(command);
-  if (command === 'help') answer('Type a name to open the app, or: ls, pause, play.');
-  else if (command === 'ls') answer(names);
-  else if (command === 'pause' || command === 'play') { setRain(command === 'play'); answer(''); }
-  else if (link) { answer(`Opening ${link.dataset.app}`); location.href = link.href; }
-  else { answer(`No app called ${clean(command)}. There is ${names}.`); return; }
+function show(app, typed = app.dataset.app.toLowerCase()) {
+  const last = log.lastElementChild;
+  if (last?.dataset.shows === app.dataset.app) {
+    last.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  } else {
+    print(typed, [...app.querySelector('.sheet').children].map((n) => n.cloneNode(true)));
+    log.lastElementChild.dataset.shows = app.dataset.app;
+  }
+  select(app, 5000);
+}
+
+/* ---------- Commands ---------- */
+
+const names = () => apps.map((a) => a.dataset.app).join(', ');
+const commands = {
+  help: () => print('help', [
+    line(`${names()}: what it does and how to install it`),
+    line('open <app>: go straight to the app'),
+    line('rain: stop or start the rain'),
+    line('clear: clean the screen'),
+    line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
+  ]),
+  apps: () => print('apps', apps.map((a) => line(`${a.dataset.app}: ${a.querySelector('.what').textContent}`))),
+  rain: () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); },
+  clear: () => { log.replaceChildren(); scrollTo(0, 0); rain.measureText(); },
+};
+commands['?'] = commands.help;
+commands.ls = commands.apps;
+
+function run(typed) {
+  const text = typed.trim();
+  const word = text.toLowerCase();
+  if (!text) { if (selected) show(selected); return; }
+  if (Object.hasOwn(commands, word)) { select(null); commands[word](); return; }
+  const target = /^(?:open|run|start|cd)\s+(.+)$/.exec(word);
+  const app = find(target ? target[1] : word);
+  if (!app) {
+    select(null);
+    print(text, [line(`There is no app or command "${text}". Apps: ${names()}. Type help for commands.`)]);
+  } else if (target) {
+    print(text, [line(`Opening ${app.dataset.app}`)]);
+    location.href = app.querySelector('.open').href;
+  } else show(app, text);
+}
+
+/* ---------- Mouse, touch and keyboard ---------- */
+
+for (const app of apps) {
+  const row = app.querySelector('p');
+  const name = app.querySelector('.name');
+  row.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') select(app); });
+  row.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') select(null); });
+  name.addEventListener('focus', () => { if (name.matches(':focus-visible')) select(app); });
+  row.addEventListener('click', (e) => { e.preventDefault(); show(app); });
+}
+
+$('console').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const typed = input.value;
   input.value = '';
+  run(typed);
+});
+input.addEventListener('input', () => select(find(input.value.replace(/^\s*(open|run|start|cd)\s+/i, ''))));
+input.addEventListener('keydown', (e) => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !input.value) {
+    e.preventDefault();
+    const down = e.key === 'ArrowDown';
+    const at = apps.indexOf(selected);
+    select(apps.at(at < 0 ? (down ? 0 : -1) : (at + (down ? 1 : -1)) % apps.length));
+  } else if (e.key === 'Escape') { input.value = ''; select(null); }
+});
+
+$('help').addEventListener('click', () => commands.help());
+$('toggle').addEventListener('click', () => setRain(!rain.running));
+
+// As in a terminal, a click anywhere returns to the prompt. Not on a phone, where the keyboard would jump out.
+document.addEventListener('click', (e) => {
+  if (mouse.matches && e.detail && !e.target.closest('.open') && getSelection().isCollapsed) input.focus({ preventScroll: true });
 });
 
 /* ---------- Start ---------- */
 
-pauseButton.hidden = false;
-form.hidden = false;
-if (!stillWanted.matches) links.forEach((link, i) => decode(link, 250 + i * 220));
-rain.start().then(() => setRain(!stillWanted.matches));
-// Coming back with the Back button
-addEventListener('pageshow', (event) => { if (event.persisted) { select(null); answer(''); } });
+$('console').hidden = false;
+if (mouse.matches) input.focus({ preventScroll: true });
+rain.start().then(() => {
+  setRain(!calm());
+  // lordsonly.fans/#trax shows the app straight away
+  const app = apps.find((a) => `#${a.dataset.app.toLowerCase()}` === location.hash.toLowerCase());
+  if (app) show(app);
+});
