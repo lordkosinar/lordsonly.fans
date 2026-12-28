@@ -414,7 +414,7 @@ const commands = [
       print('share', [line(`Copied: ${address}`)]);
     } catch { print('share', [line(address)]); }
   }],
-  ['game juelz', 'cruise uptown, a two minute drive', gameJuelz],
+  ['game juelz', 'drive the double R with Juelz through Harlem', gameJuelz],
   ['rain', 'stop or start the rain', () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); }],
   ['clear', 'clean the screen', () => { log.textContent = ''; scrollTo(0, 0); rain.measureText(); }],
   ['help', 'show this list', () => print('help', [
