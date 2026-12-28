@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Lords Only: webapps built with AI</title>
+  <title>Lords Only: Webapps built with AI</title>
   <meta name="description" content="Webapps built with AI: Trax, iGainz and Kodifi.">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://www.lordsonly.fans/">
@@ -16,7 +16,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css?v=f9139462">
   <script>document.documentElement.classList.add('js')</script>
-  <script src="site.js?v=6d3609e1" defer></script>
+  <script src="site.js?v=de7f78e1" defer></script>
 </head>
 <body>
   <canvas id="rain" aria-hidden="true"></canvas>
@@ -26,7 +26,7 @@
       <canvas id="swords" data-dim width="60" height="40" aria-hidden="true"></canvas>
       <div>
         <h1 data-dim>Lords Only</h1>
-        <p class="quiet" data-dim>webapps built with AI</p>
+        <p class="quiet" data-dim>Webapps built with AI</p>
         <p class="quiet" data-dim>Click an app, or type its name</p>
       </div>
     </header>
@@ -90,7 +90,8 @@
       <label for="command">
         <span class="mark" aria-hidden="true">&gt;</span>
         <span class="hidden">Command</span>
-        <input id="command" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type an app name">
+        <!-- Safari offers contacts in fields that mention a name, and its menu takes the Enter key. -->
+        <input id="command" name="search" type="text" autocomplete="off" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type a command, or help">
       </label>
       <div class="status">
         <button type="button" id="help">? for help</button>

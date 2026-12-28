@@ -205,7 +205,7 @@ let selected = null;   // the app under the mouse or chosen by the arrows, other
 let printed = null;    // the app whose description was printed last
 
 function select(app) {
-  app ??= printed;
+  app = app || printed;
   if (selected === app) return;
   selected = app;
   for (const a of apps) a.classList.toggle('selected', a === app);
@@ -234,7 +234,7 @@ function print(typed, nodes) {
   const lines = [...entry.querySelectorAll('p, h2, ol li')];
   lines.forEach((l) => { l.dataset.dim = ''; });
   log.append(entry);
-  if (!calm()) {
+  if (!calm() && entry.animate) {
     lines.forEach((l, i) => l.animate({ visibility: ['hidden', 'visible'] },
       { duration: i * 45, easing: 'step-end', fill: 'none' }));
   }
@@ -323,14 +323,22 @@ const commands = [
     line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
   ])],
 ];
-const OTHER_NAMES = { '?': 'help', ls: 'apps', mail: 'email', ig: 'instagram', cls: 'clear', source: 'github' };
+const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github']]);
 
+// A command that breaks says so on the screen, otherwise it would only look dead.
 function run(typed) {
+  try { execute(typed); } catch (error) {
+    const entry = line(`"${typed}" failed: ${error.message}`);
+    entry.className = 'entry';
+    log.append(entry);
+  }
+}
+function execute(typed) {
   const text = typed.trim();
   // /help, help. and Help are all help
   const word = text.toLowerCase().replace(/^[./\\:>$-]+\s*/, '').replace(/[.!\s]+$/, '') || text;
   if (!text) { if (selected) show(selected); return; }
-  const command = commands.find(([name]) => name === (Object.hasOwn(OTHER_NAMES, word) ? OTHER_NAMES[word] : word));
+  const command = commands.find(([name]) => name === (OTHER_NAMES.get(word) || word));
   if (command) { printed = null; select(null); command[2](); return; }
   const target = /^(?:open|run|start|cd)\s+(.+)$/.exec(word);
   const app = find(target ? target[1] : word);
@@ -354,19 +362,23 @@ for (const app of apps) {
   row.addEventListener('click', (e) => { e.preventDefault(); show(app); });
 }
 
-$('console').addEventListener('submit', (e) => {
+function enter(e) {
   e.preventDefault();
   const typed = input.value;
   input.value = '';
   run(typed);
-});
+}
+// Enter is handled as a key, so it does not depend on how a browser submits a form with a single field.
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) enter(e); });
+$('console').addEventListener('submit', enter);
 input.addEventListener('input', () => select(find(input.value.replace(/^\s*(open|run|start|cd)\s+/i, ''))));
 input.addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !input.value) {
     e.preventDefault();
     const down = e.key === 'ArrowDown';
     const at = apps.indexOf(selected);
-    select(apps.at(at < 0 ? (down ? 0 : -1) : (at + (down ? 1 : -1)) % apps.length));
+    const next = at < 0 && !down ? apps.length - 1 : at + (down ? 1 : -1);
+    select(apps[(next + apps.length) % apps.length]);
   } else if (e.key === 'Escape') { input.value = ''; select(null); }
 });
 
