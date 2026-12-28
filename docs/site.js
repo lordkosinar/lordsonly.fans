@@ -295,6 +295,103 @@ function go(typed, what, href) {
   location.href = href;
 }
 
+/* ---------- The game ---------- */
+
+// Every visible letter of the terminal with its place, the game blows them away.
+function visibleLetters() {
+  const found = [];
+  const range = document.createRange();
+  const walk = document.createTreeWalker(document.querySelector('.terminal'), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode() && found.length < 700) {
+    const text = walk.currentNode;
+    if (!text.data.trim() || text.parentElement.closest('.hidden')) continue;
+    range.selectNodeContents(text);
+    const all = range.getBoundingClientRect();
+    if (!all.width || all.bottom < 0 || all.top > innerHeight) continue;
+    const look = getComputedStyle(text.parentElement);
+    for (let i = 0; i < text.length && found.length < 700; i++) {
+      if (/\s/.test(text.data[i])) continue;
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const box = range.getBoundingClientRect();
+      if (box.width) found.push({ text: text.data[i], x: box.left, y: box.bottom - box.height * 0.25, color: look.color, font: `${look.fontWeight} ${look.fontSize} ${look.fontFamily}` });
+    }
+  }
+  return found;
+}
+
+const GAME = 'juelz.js?v=1';
+let gameFile = null;
+function loadGame() {
+  if (window.uptownCruise) return Promise.resolve();
+  gameFile = gameFile || new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = GAME;
+    script.onload = resolve;
+    script.onerror = () => { gameFile = null; script.remove(); reject(new Error('the game did not load, check the connection')); };
+    document.head.appendChild(script);
+  });
+  return gameFile;
+}
+
+let gameOn = false;
+async function gameJuelz() {
+  if (gameOn) return;
+  gameOn = true;
+  const terminal = document.querySelector('.terminal');
+  const rained = rain.running;
+  let audio = null;
+  // Browsers allow sound only when it starts right in the click or key press.
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(() => {});
+  } catch { /* the game is silent */ }
+  try {
+    await loadGame();
+    const letters = visibleLetters();
+    input.blur();
+    window.uptownCruise({
+      audio,
+      music: window.JUELZ_BEAT || 'juelz.mp3',
+      calm: calm(),
+      letters,
+      onReady() { terminal.inert = true; terminal.classList.add('gone'); rain.pause(); },
+      onEnd(result) {
+        gameOn = false;
+        terminal.inert = false;
+        terminal.classList.remove('gone');
+        if (rained) rain.play();
+        parked(result);
+        if (mouse.matches) input.focus({ preventScroll: true });
+      },
+    });
+  } catch (error) {
+    gameOn = false;
+    if (audio) audio.close().catch(() => {});
+    print('game juelz', [line(error.message)]);
+  }
+}
+
+function parked({ money, bags, bling, best, whole, lives }) {
+  const dollars = (n) => `$${n.toLocaleString('en-US')}`;
+  let record = 0;
+  try {
+    record = Number(localStorage.getItem('cruise')) || 0;
+    if (money > record) localStorage.setItem('cruise', money);
+  } catch { /* private window: no record */ }
+  const again = button('game juelz');
+  again.textContent = 'play again';
+  print('game juelz', [
+    line(whole ? 'Parked uptown. There was never any police.' : lives ? 'You left before the ride was over.' : 'The ladies had the right of way.'),
+    row('collected', dollars(money)),
+    row('bags', String(bags)),
+    row('bling', String(bling)),
+    row('best streak', String(best)),
+    row('your record', money > record ? `${dollars(money)}, new` : dollars(record)),
+    row('', again),
+  ]);
+}
+
 // [name, what help says about it, what it does]
 const commands = [
   ['apps', 'list all apps', () => print('apps', apps.map((a) => row(button(a.dataset.app), a.querySelector('.what').textContent)))],
@@ -317,15 +414,16 @@ const commands = [
       print('share', [line(`Copied: ${address}`)]);
     } catch { print('share', [line(address)]); }
   }],
+  ['game juelz', 'cruise uptown, a two minute drive', gameJuelz],
   ['rain', 'stop or start the rain', () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); }],
   ['clear', 'clean the screen', () => { log.textContent = ''; scrollTo(0, 0); rain.measureText(); }],
   ['help', 'show this list', () => print('help', [
     row(button(apps[0].dataset.app), `what an app does and how to install it, also ${apps.slice(1).map((a) => a.dataset.app).join(', ')}`),
-    ...commands.map(([name, text]) => row(name.includes(' ') ? name : button(name), text)),
+    ...commands.map(([name, text]) => row(name.includes('<') ? name : button(name), text)),
     line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
   ])],
 ];
-const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github']]);
+const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github'], ['game', 'game juelz'], ['games', 'game juelz'], ['juelz', 'game juelz']]);
 
 // A command that breaks says so on the screen, otherwise it would only look dead.
 function run(typed) {

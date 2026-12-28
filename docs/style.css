@@ -138,3 +138,41 @@ footer p { width: fit-content; }
 }
 /* iOS zooms the page into fields smaller than 16px */
 @media (pointer: coarse) { #command { font-size: 16px; } }
+
+/* ---------- The game behind "game juelz" ---------- */
+
+.playing, .playing body { overflow: hidden; }
+.terminal.gone { visibility: hidden; }
+#game {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  outline: 0;
+  color: var(--glow);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#game canvas { position: absolute; top: 0; left: 0; image-rendering: pixelated; pointer-events: none; }
+#game-fall { width: 100%; height: 100%; }
+#game p { position: absolute; margin: 0; text-shadow: 0 0 4px #000, 0 1px 2px #000; pointer-events: none; }
+#game-money { top: max(1rem, env(safe-area-inset-top)); left: var(--edge); font-weight: 700; font-size: 1.25rem; color: var(--phosphor); font-variant-numeric: tabular-nums; }
+#game-streak { top: calc(max(1rem, env(safe-area-inset-top)) + 2rem); left: var(--edge); white-space: pre; }
+#game #game-words { bottom: max(0.6rem, env(safe-area-inset-bottom)); text-align: center; left: 50%; width: 54ch; max-width: calc(100% - 2 * var(--edge)); transform: translateX(-50%); }
+#game-close {
+  position: absolute;
+  top: max(0.25rem, env(safe-area-inset-top));
+  right: max(0.25rem, env(safe-area-inset-right));
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--glow);
+  font: inherit;
+  font-size: 1.5rem;
+  text-shadow: 0 0 4px #000;
+  cursor: pointer;
+}
