@@ -265,12 +265,14 @@ const INSTAGRAM = 'https://www.instagram.com/lordkosinar/';
 const GITHUB = 'https://github.com/lordkosinar';
 
 // A line with a name on the left and a text, a link or a button on the right
+// Some Safari extensions replace append() with their own, which breaks on plain strings. It gets only nodes here.
+const node = (content) => (typeof content === 'string' ? document.createTextNode(content) : content);
 function row(left, right) {
   const p = line('');
   const name = document.createElement('span');
   name.className = 'left';
-  name.append(left);
-  p.append(name, ' ', right);
+  name.append(node(left));
+  p.append(name, node(' '), node(right));
   return p;
 }
 function link(text, href) {
@@ -316,7 +318,7 @@ const commands = [
     } catch { print('share', [line(address)]); }
   }],
   ['rain', 'stop or start the rain', () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); }],
-  ['clear', 'clean the screen', () => { log.replaceChildren(); scrollTo(0, 0); rain.measureText(); }],
+  ['clear', 'clean the screen', () => { log.textContent = ''; scrollTo(0, 0); rain.measureText(); }],
   ['help', 'show this list', () => print('help', [
     row(button(apps[0].dataset.app), `what an app does and how to install it, also ${apps.slice(1).map((a) => a.dataset.app).join(', ')}`),
     ...commands.map(([name, text]) => row(name.includes(' ') ? name : button(name), text)),
