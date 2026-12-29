@@ -11,7 +11,8 @@ Nová appka sa pridáva až po Adamovom súhlase, keď je hotová.
 1. V `docs/index.html` skopírujte jedno `<li data-app>` v zozname `apps`.
 2. Zmeňte názov (`data-app`, text a `href`/`id` malými písmenami), krátky popis, text, postup inštalácie a odkaz. Majú sedieť s tým, čo appka naozaj vie.
 3. Do `data-rain` dajte pár slov malými písmenami, bez diakritiky. Padajú v daždi, keď je appka vybraná. `data-color` a `--app` je farba zvýraznenia z appky, prefarbí sa ňou dážď aj tlačidlo.
-4. Doplňte názov do `description` v hlavičke stránky.
+4. Ak sa appka spúšťa priamo na stránke ako Sosa 2: Chiraq, dajte odkazu `open` atribút `data-run` s príkazom.
+5. Doplňte názov do `description` v hlavičke stránky.
 
 Príkazy konzoly a `help` si názvy berú zo zoznamu samy, ostatné príkazy sú v poli `commands` v `docs/site.js`. Adresa `lordsonly.fans/#trax` otvorí stránku rovno s vypísanou appkou.
 
@@ -24,7 +25,7 @@ V `docs/index.html` a `docs/404.html` zmeňte aj číslo za `?v=` pri tomto súb
 Príkaz `games` ich vypíše. Každá je v jednom súbore a načíta sa až pri prvom spustení. Po zmene súboru hry zmeňte číslo za jej `?v=` v `docs/site.js` a potom aj `?v=` pri `site.js`.
 
 - `game juelz`: jazda po Harleme, `docs/juelz.js` a beat `docs/juelz.mp3`. Hlasitosť je v `MUSIC`, tempo v `BPM`, dĺžka jazdy v `LENGTH`, hodnoty vecí vo `VALUES`.
-- `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa3.mp3` v náhodnom poradí (zoznam `TRACKS`), z každej zaznie časť dlhá `PART` sekúnd, stíšené sú už v súboroch a musia mať stálych 128 kbit/s. Zbrane sú vo `WEAPONS`, ostatné itemy v `EXTRAS`, všetky spawn rates itemov v `RATES`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, počty Opps v `most`, `snitchWait`, `squad`, `policeWait` a `MOST_POLICE`, miesta ich príchodu vo funkcii `gate`, levely v `EXP` a `nextLevel`, perky a ich pravdepodobnosti v `PERKS`, pomoc pri mierení v `AIM`.
+- `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa6.mp3` v náhodnom poradí (zoznam `TRACKS`), z každej zaznie časť dlhá `PART` sekúnd, stíšené sú už v súboroch a musia mať stálych 128 kbit/s. Zbrane sú vo `WEAPONS`, ostatné itemy v `EXTRAS`, všetky spawn rates itemov v `RATES`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, počty Opps v `most`, `snitchWait`, `squad`, `policeWait` a `MOST_POLICE`, SWAT vlny v `SWAT`, miesta ich príchodu vo funkcii `gate`, levely v `EXP` a `nextLevel`, perky a ich pravdepodobnosti v `PERKS`, pomoc pri mierení v `AIM`.
 
 ## Doména
 

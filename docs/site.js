@@ -378,7 +378,7 @@ function playAgain(command) {
 }
 
 const gameJuelz = () => playGame('game juelz', 'juelz.js?v=1', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
-const gameSosa = () => playGame('game sosa', 'sosa.js?v=6', (settings) => window.sosaChiraq(settings), survived);
+const gameSosa = () => playGame('game sosa', 'sosa.js?v=7', (settings) => window.sosaChiraq(settings), survived);
 
 function survived(result) {
   if (!result) { print('game sosa', [line('You left before the Opps came.'), playAgain('game sosa')]); return; }
@@ -447,7 +447,7 @@ const commands = [
     line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
   ])],
 ];
-const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github'], ['game', 'games'], ['juelz', 'game juelz'], ['sosa', 'game sosa'], ['chiraq', 'game sosa']]);
+const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github'], ['game', 'games'], ['juelz', 'game juelz'], ['chiraq', 'game sosa']]);
 
 // A command that breaks says so on the screen, otherwise it would only look dead.
 function run(typed) {
@@ -464,14 +464,15 @@ function execute(typed) {
   if (!text) { if (selected) show(selected); return; }
   const command = commands.find(([name]) => name === (OTHER_NAMES.get(word) || word));
   if (command) { printed = null; select(null); command[2](); return; }
-  const target = /^(?:open|run|start|cd)\s+(.+)$/.exec(word);
+  const target = /^(?:open|run|start|play|cd)\s+(.+)$/.exec(word);
   const app = find(target ? target[1] : word);
   if (!app) {
     printed = null;
     select(null);
     print(text, [line(`There is no app or command "${text}". Apps: ${names()}. Type help for commands.`)]);
   } else if (target) {
-    go(text, app.dataset.app, app.querySelector('.open').href);
+    const open = app.querySelector('.open');
+    if (open.dataset.run) run(open.dataset.run); else go(text, app.dataset.app, open.href);
   } else show(app, text);
 }
 
@@ -495,7 +496,7 @@ function enter(e) {
 // Enter is handled as a key, so it does not depend on how a browser submits a form with a single field.
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) enter(e); });
 $('console').addEventListener('submit', enter);
-input.addEventListener('input', () => select(find(input.value.replace(/^\s*(open|run|start|cd)\s+/i, ''))));
+input.addEventListener('input', () => select(find(input.value.replace(/^\s*(open|run|start|play|cd)\s+/i, ''))));
 input.addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !input.value) {
     e.preventDefault();
@@ -506,6 +507,11 @@ input.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') { input.value = ''; select(null); }
 });
 
+// The button of a game starts it right here.
+document.addEventListener('click', (e) => {
+  const start = e.target.closest?.('[data-run]');
+  if (start) { e.preventDefault(); run(start.dataset.run); }
+});
 $('help').addEventListener('click', () => run('help'));
 $('toggle').addEventListener('click', () => setRain(!rain.running));
 
@@ -617,6 +623,6 @@ if (mouse.matches) input.focus({ preventScroll: true });
 rain.start().then(() => {
   setRain(!calm());
   // lordsonly.fans/#trax shows the app straight away
-  const app = apps.find((a) => `#${a.dataset.app.toLowerCase()}` === location.hash.toLowerCase());
+  const app = apps.find((a) => a.querySelector('.name').hash === location.hash.toLowerCase());
   if (app) show(app);
 });

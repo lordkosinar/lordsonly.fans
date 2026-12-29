@@ -10,7 +10,7 @@
 */
 window.sosaChiraq = (() => {
   // [file, seconds]: played in a random order, already mixed quiet. All are mp3 with a constant 128 kbit/s.
-  const TRACKS = [['sosa1.mp3', 210], ['sosa2.mp3', 212], ['sosa3.mp3', 180]];
+  const TRACKS = [['sosa1.mp3', 210], ['sosa2.mp3', 212], ['sosa3.mp3', 180], ['sosa4.mp3', 210], ['sosa5.mp3', 212], ['sosa6.mp3', 200]];
   const PART = [75, 90];           // seconds of a track before the next one takes over
   const FADE = 4;                  // seconds in which one goes over into the other
 
@@ -35,8 +35,8 @@ window.sosaChiraq = (() => {
   };
   // Spawn rates. fromOpp: chance of each thing after a kill, the rest is nothing. street: shares of what lies around.
   const RATES = {
-    fromOpp: { potion: 0.06, uzi: 0.035, dual: 0.035, shotgun: 0.03, ak: 0.02, grenade: 0.02, armor: 0.015, pill: 0.015, lean: 0.008, joint: 0.007, nuke: 0.0015 },
-    street: { potion: 20, uzi: 15, dual: 15, shotgun: 13, ak: 10, armor: 10, pill: 8, lean: 4, joint: 4, nuke: 1 },
+    fromOpp: { potion: 0.045, uzi: 0.035, dual: 0.035, shotgun: 0.03, ak: 0.02, grenade: 0.02, armor: 0.015, pill: 0.015, lean: 0.008, joint: 0.007, nuke: 0.0015 },
+    street: { potion: 18.5, uzi: 15, dual: 15, shotgun: 13, ak: 10, armor: 10, pill: 8, lean: 4, joint: 4, nuke: 1 },
     lowHealth: 0.05,               // added to the potion under 40 health
     streetEvery: [22, 32], grenadeEvery: [30, 45],
     armed: { police: [0.15, 60], snitch: [0.08, 45] },            // share with a baton or a bat, from which second
@@ -44,8 +44,8 @@ window.sosaChiraq = (() => {
   const ARMED = 1.5;               // a baton or a bat hurts so much more than a fist
   const BLAST = { reach: 62, damage: 8 };
   const POTION = 35;               // health in one potion, the full health is 100
-  const HITS = { snitch: 7, police: 11 };
-  const POINTS = { snitch: 100, police: 250, second: 10 };
+  const HITS = { snitch: 7, police: 11, swat: 13 };
+  const POINTS = { snitch: 100, police: 250, swat: 500, second: 10 };
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -58,8 +58,10 @@ window.sosaChiraq = (() => {
   const squad = (time) => Math.min(3, 1 + Math.floor(time / 65));                  // police in one arrival
   const policeWait = (time) => Math.max(12, 21 - time * 0.04);
   const MOST_POLICE = 6;                                                           // of those at once
+  // Now and then a heavier wave comes: every: seconds between two waves, the first one has count(1) of them, all with batons.
+  const SWAT = { every: [180, 240], count: (wave) => 2 + wave, life: 8, speed: 64 };
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
-  const EXP = { snitch: 1, police: 2 };
+  const EXP = { snitch: 1, police: 2, swat: 4 };
   const nextLevel = (level) => 8 + level * 4;
   // share: how often a perk is offered compared with the others
   const PERKS = {
@@ -68,8 +70,8 @@ window.sosaChiraq = (() => {
     boom: { name: 'EXPLOSIVE AMMO', tag: 'BOOM', text: '5 SECONDS. EVERY BULLET BLOWS UP', share: 15, seconds: 5, reach: 27, more: 1.5, color: '#ff7a2b' },
     vampire: { name: 'VAMPIRIC AMMO', tag: 'VAMPIRE', text: '10 SECONDS. YOUR DAMAGE HEALS YOU', share: 15, seconds: 10, heals: 2, color: '#ff4a55' },
     minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, seconds: 10, slow: 0.7, color: '#c2c6d2' },
-    shoes: { name: 'NEW SHOES', text: '+5% SPEED UNTIL THE END OF THE ROUND', share: 15, more: 0.05, color: '#7dff9a' },
-    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '20 SECONDS. YOUR OTHER FIT FIGHTS WITH YOU', share: 13, seconds: 20, health: 60, color: '#67b6ea' },
+    shoes: { name: 'NEW SHOES', text: '+5% SPEED UNTIL THE END OF THE ROUND', share: 6, more: 0.05, color: '#7dff9a' },
+    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS', share: 3, seconds: 60, color: '#4a90ff' },
   };
@@ -129,6 +131,8 @@ window.sosaChiraq = (() => {
     cream: ramp('4b4336 7a6d55 a99a78 d1c49c ece3c4'),
     burnt: ramp('0b0a0d 17151a 26232a 3a343a 57494a'),
     pearl: ramp('5d6078 82869c a4a9bb c2c6d3 d9dce5 ebedf2 f7f8fb ffffff'),
+    polo: ramp('08301c 0f4a2b 17683d 238a52 4fb67c'),
+    camo: ramp('4a3d26 75623f a18a5c c9b27e e6d6a8'),
     concrete: ramp('34333f 53525f 777684 9c9ba6 c2c1c8'),
   };
   const DARK = pack('0a0912');
@@ -289,9 +293,45 @@ window.sosaChiraq = (() => {
     parts.push(tube([-2.4, -2.4, 22.6], [-2.4, 2.4, 22.6], 0.95, C.denim));
   }
 
+  // Green polo with white stripes on the shoulders and a white band with letters across the chest
+  function greenPolo(parts) {
+    const letters = '1.111.111.1...1.1|1..1..1.1.1...1.1|1..1..111.1...111|1..1..1.1.1....1.|1..1..1.1.111..1.'.split('|');
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const front = n[0] > 0.2; const beside = Math.abs(q[1]);
+      if (z > 13.6 && z < 17.4) {
+        // One sign after another, from his right to his left hand
+        const row1 = Math.floor((17 - z) / 0.6); const at = Math.floor((3.9 - q[1]) / 0.46);
+        return front && letters[row1] && letters[row1][at] === '1' ? flat(C.black, 0.05) : flat(C.white, 0.15);
+      }
+      if (Math.abs(z - 17.6) < 0.25 || Math.abs(z - 13.4) < 0.25) return flat(C.puffer, 0.1);
+      if (front && z > 17.6 && beside < 0.35) return flat(C.polo, -0.35);
+      if (front && q[1] > 1.7 && q[1] < 3.3 && z > 18.1 && z < 20.2) return z > 19.3 ? flat(C.white, 0.2) : q[1] < 2.2 ? flat(C.polo, 0.3) : q[1] > 2.8 ? flat(C.puffer, 0.2) : flat(C.white, 0.2);       // a patch
+      return flat(C.polo, (noise(q[1] * 1.4 + 8, z * 1.2) - 0.5) * 0.12);
+    };
+    parts.push(ball([0, 0, 16.2], [3.8, 5.4, 6], C.polo, cloth(16.2)), ball([0, 0, 12.8], [3.7, 5, 3.2], C.polo, cloth(12.8)));
+    for (const k of [-1, 1]) parts.push(tube([2.6, k * 0.9, 20.2], [0.6, k * 3, 22], 0.85, C.polo, (q) => (q[2] > 0.35 ? flat(C.white, 0.2) : undefined)), tube([0.6, k * 3, 22], [-2.4, k * 1.8, 22], 0.85, C.polo, (q) => (q[2] > 0.35 ? flat(C.white, 0.2) : undefined)));
+    parts.push(box([0, 0, 10.6], [3.5, 4.6, 0.9], C.black, (q, n) => (n[0] > 0.6 && Math.abs(q[1]) < 0.9 ? flat(C.steel, 0.4) : undefined)));
+  }
+
+  // Heavy vest with plates and pouches, white letters on the back stay only a bright stripe
+  function swatVest(parts) {
+    parts.push(ball([0, 0, 15.6], [3.8, 5.3, 6], C.navy), box([0, 0, 16.2], [4.5, 5.2, 4.6], C.black, (q, n) => {
+      const beside = Math.abs(q[1]); const z = q[2];
+      if (n[0] > 0.7 || n[0] < -0.7) {
+        if (z > 1 && z < 2.9 && beside < 3.6) return flat(C.white, Math.floor((q[1] + 9) / 0.9) % 2 ? 0.2 : -0.35);
+        if (n[0] > 0 && z < -0.6 && z > -3.8) return flat(C.steel, Math.abs(beside % 2.6 - 1.3) < 1 ? 0.12 : -0.3);
+        return flat(C.black, 0.05);
+      }
+      return flat(C.black, z > 3.6 ? 0.2 : 0);
+    }));
+    for (const k of [-1, 1]) parts.push(ball([0, k * 5.8, 20.4], [2.8, 2.4, 1.9], C.black, () => flat(C.black, 0.15)), box([0.5, k * 4.8, 10.4], [1.6, 0.9, 1.8], C.steel));
+    parts.push(box([0, 0, 11], [3.7, 4.7, 0.9], C.black));
+  }
+
   const OUTFITS = [
     { id: 'puffer', name: 'RED PUFFER', color: '#f0505a', vest: redVest, pants: C.cargo, cargo: true, shoes: C.kicks, sole: true, skin: C.skin, sleeve: C.tee, dreads: true, watch: true },
     { id: 'denim', name: 'BLUE DENIM', color: '#67b6ea', vest: denimVest, pants: C.jeans, shoes: C.white, skin: C.skin, sleeve: C.tee, trim: true, dreads: true, shades: true, ink: true },
+    { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
   ];
   const SNITCHES = [
     { skin: C.skin, top: C.gray, hood: C.gray, pants: C.black, shoes: C.white, long: true },
@@ -303,6 +343,8 @@ window.sosaChiraq = (() => {
   ];
   const POLICE = [C.skin3, C.skin2, C.skin].map((skin) => ({ skin, top: C.navy, pants: C.black, shoes: C.black, police: true }));
 
+  const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
+
   /*
     pose.walk: 0 to 1, one round of steps. pose.hold: a weapon in the hands. pose.punch: 0 to 1, how far the fist is.
     pose.slack: arms hang and the head is down.
@@ -311,15 +353,18 @@ window.sosaChiraq = (() => {
     const parts = [];
     const swing = walk === null ? 0 : Math.sin(walk * TAU);
     const bob = walk === null ? 0 : Math.abs(Math.cos(walk * TAU)) * 0.7;
-    const legWidth = look.cargo ? 2.55 : 2.35;
+    const legWidth = look.cargo || look.camo ? 2.55 : 2.35;
     for (const s of [-1, 1]) {
       const go = swing * s * 4.2; const up = walk === null ? 0 : Math.max(0, Math.cos(walk * TAU) * s) * 2.2;
       const hip = [0, s * 2.4, 11.2]; const knee = [go * 0.55 + 0.7, s * (walk === null ? 3 : 2.7), 6.4 + up * 0.6]; const foot = [go, s * (walk === null ? 3.5 : 2.8), 2 + up];
       const cloth = look.cargo ? (q, n) => {
         if (n[1] * s > 0.45 && q[2] > -2.2 && q[2] < 1.6) return flat(C.cargo, Math.abs(q[2] - 0.9) < 0.35 || q[2] < -1.8 ? -0.25 : 0.08);
         return flat(C.cargo, (noise(q[1] * 1.5 + 20, q[2] * 1.2) - 0.5) * 0.14);
+      } : look.camo ? (q) => {
+        const spot = noise(Math.atan2(q[1], q[0]) * 1.6 + 9, q[2] * 0.9 + 30);
+        return spot > 0.76 ? flat(C.wood, -0.1) : spot > 0.55 ? flat(C.olive, 0.1) : flat(C.camo, spot < 0.2 ? 0.22 : 0);
       } : undefined;
-      parts.push(tube(hip, knee, legWidth, look.pants), tube(knee, foot, legWidth * 0.92, look.pants, cloth));
+      parts.push(tube(hip, knee, legWidth, look.pants, look.camo ? cloth : undefined), tube(knee, foot, legWidth * 0.92, look.pants, cloth));
       parts.push(ball([foot[0] + 1.2, foot[1], 1.3 + up], [3.3, 1.9, 1.6], look.shoes, look.sole ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[0] > 1.6 ? flat(C.black, 0.1) : undefined) : undefined));
     }
     const top = parts.length;
@@ -361,7 +406,7 @@ window.sosaChiraq = (() => {
       const cuff = shoulder.map((v, i) => mix(v, elbow[i], 0.72));
       if (look.long || look.police) parts.push(tube(shoulder, elbow, 2, sleeve), tube(elbow, hand, 1.7, sleeve));
       else {
-        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
+        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
         parts.push(tube(cuff, elbow, 1.6, look.skin, inked), tube(elbow, hand, 1.45, look.skin, inked));
       }
       parts.push(ball(hand, [1.7, 1.6, 1.7], look.skin));
@@ -412,10 +457,16 @@ window.sosaChiraq = (() => {
       parts.push(tube(at(4.1, -0.9, 0.95), at(4.1, 0.9, 0.95), 0.36, C.white));
     }
     if (look.hood) parts.push(ball(at(-1.1, 0, 0.5), [4.6, 4.9, 5.7], look.hood, (q, n) => (n[0] > 0.62 && q[2] < 3.4 ? null : undefined)), ball([-0.6, 0, 21.2], [4, 4.6, 1.8], look.hood));
-    else if (!look.dreads && !look.police) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair));
+    else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair));
     if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
     if (look.beanie) parts.push(ball(at(-0.4, 0, 2), [4.6, 4.4, 4], look.beanie, (q) => (q[2] < -0.4 ? null : q[2] < 1 ? flat(look.beanie, -0.2) : undefined)));
     if (look.cap) parts.push(ball(at(-0.3, 0, 1.8), [4.5, 4.4, 3.6], look.cap, (q) => (q[2] < -0.2 ? null : undefined)), ball(at(4.6, 0, 1.8), [2.6, 3.2, 0.6], look.cap));
+    if (look.swat) {
+      // Helmet over the ears, goggles and a black mask
+      parts.push(ball(at(-0.4, 0, 1.4), [5, 4.9, 4.8], C.black, (q) => (q[2] < -0.6 && q[0] > 0.6 ? null : q[2] < -2.6 ? null : flat(C.black, q[2] < 0.3 ? -0.05 : 0.2))));
+      parts.push(ball(at(0.6, 0, -1.9), [4, 3.9, 3], C.black));
+      parts.push(ball(at(2, 0, 0.5), [3, 3.7, 1.5], C.glass, (q) => (Math.abs(q[2]) > 1 ? flat(C.black) : flat(C.glass, q[2] > 0.2 ? 0.45 : 0.15))));
+    }
     if (look.police) {
       parts.push(drum(at(0, 0, 2.6), 4.4, 1, C.white, (q) => (Math.floor((Math.atan2(q[1], q[0]) + 4) * 3.4) % 2 ? flat(C.white, 0.1) : flat(C.black))));
       parts.push(ball(at(-0.2, 0, 4.2), [5.6, 5.6, 1.5], C.navy), ball(at(4, 0, 1.9), [2, 3.2, 0.6], C.black), ball(at(4.4, 0, 3.7), [0.7, 0.9, 0.9], C.gold));
@@ -464,14 +515,14 @@ window.sosaChiraq = (() => {
     const a = side(angle, 16);
     return once(`hero${outfit}/${a}/${foot}/${hold}`, () => render(person(OUTFITS[outfit], { walk: foot < 0 ? null : foot / STEPS, hold }), { ...FRAME, yaw: a / 16 * TAU }));
   }
-  const looks = (kind, who) => (kind === 'police' ? POLICE : SNITCHES)[who];
+  const looks = (kind, who) => ({ police: POLICE, swat: SQUAD, snitch: SNITCHES })[kind][who];
   function oppPicture(kind, who, angle, foot, punch, armed = false) {
     const a = side(angle, 8);
     return once(`${kind}${who}${armed ? 'armed' : ''}/${a}/${punch ? `p${punch}` : foot}`, () => {
       const slack = kind === 'snitch' ? 1 : 0;
       // The snitches stagger from side to side
       const lean = slack && !punch ? Math.sin(foot / STEPS * TAU) * 0.13 : 0;
-      return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack, tool: armed ? (kind === 'police' ? 'baton' : 'bat') : null }), { ...FRAME, yaw: a / 8 * TAU, lean });
+      return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack, tool: armed ? (kind === 'snitch' ? 'bat' : 'baton') : null }), { ...FRAME, yaw: a / 8 * TAU, lean });
     });
   }
   function fallenPicture(key, look, angle, far) {
@@ -1087,6 +1138,9 @@ window.sosaChiraq = (() => {
     let hero; let opps; let shots; let bombs; let drops; let bodies; let bits; let floats; let casings;
     let time; let score; let clock; let camera; let shake; let siren; let combo;
     let friend;                    // the other fit of the perk Glo Gang
+    let wave;                      // how many times SWAT came
+    let guest = 1;                 // the fit that comes with Glo Gang
+    const another = () => any(OUTFITS.map((_, i) => i).filter((i) => i !== outfit));
     let level; let exp; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
     let last = null;               // result of the last finished round
@@ -1102,7 +1156,8 @@ window.sosaChiraq = (() => {
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9 };
+      clock = { snitch: 0.6, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, swat: between(...SWAT.every) };
+      wave = 0; guest = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       marks.drawImage(street, 0, 0);
       findWays(hero.x, hero.y);
@@ -1169,11 +1224,11 @@ window.sosaChiraq = (() => {
     }
     function enter(kind, at = gate()) {
       const hard = clamp(time / 240);
-      const police = kind === 'police'; const [share, from] = RATES.armed[kind];
-      const life = police ? (time > 240 ? 4 : 3) : 2 + (Math.random() < (time > 300 ? 0.6 : time > 180 ? 0.3 : 0) ? 1 : 0);
+      const police = kind === 'police'; const swat = kind === 'swat'; const [share, from] = swat ? [1, 0] : RATES.armed[kind];
+      const life = swat ? SWAT.life : police ? (time > 240 ? 4 : 3) : 2 + (Math.random() < (time > 300 ? 0.6 : time > 180 ? 0.3 : 0) ? 1 : 0);
       opps.push({
-        kind, who: Math.floor(Math.random() * (police ? POLICE : SNITCHES).length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
-        speed: police ? mix(70, 80, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
+        kind, who: Math.floor(Math.random() * { police: POLICE, swat: SQUAD, snitch: SNITCHES }[kind].length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
+        speed: swat ? SWAT.speed + between(-3, 3) : police ? mix(70, 80, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
         armed: time >= from && Math.random() < share, life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
     }
@@ -1185,7 +1240,14 @@ window.sosaChiraq = (() => {
         clock.snitch = snitchWait(time) * between(0.7, 1.3);
       }
       clock.quiet -= dt;
-      if (clock.quiet <= 0) clock.police -= dt;
+      if (clock.quiet <= 0) { clock.police -= dt; clock.swat -= dt; }
+      if (clock.swat <= 0) {
+        wave++;
+        for (let i = 0; i < SWAT.count(wave); i++) enter('swat');
+        clock.swat = between(...SWAT.every);
+        siren = 4; sound.siren(); note = { text: `SWAT wave ${wave}: ${SWAT.count(wave)} of them with vests, helmets and batons.`, until: time + 4 };
+        float('SWAT!', hero.x - 18, hero.y - 48, '#ffffff', 2);
+      }
       if (clock.police <= 0) {
         const room = MOST_POLICE - opps.filter((o) => o.kind === 'police').length;
         for (let i = 0; i < Math.min(room, squad(time)); i++) enter('police');
@@ -1199,6 +1261,7 @@ window.sosaChiraq = (() => {
       if (clock.gift <= 0) { lay(chosen(RATES.street, 100)); clock.gift = between(...RATES.streetEvery); }
     }
     function lay(kind) {
+      if (!kind) return;
       for (let i = 0; i < 40; i++) {
         const a = Math.random() * TAU; const r = between(60, 150);
         const x = hero.x + Math.cos(a) * r; const y = hero.y + Math.sin(a) * r;
@@ -1311,11 +1374,12 @@ window.sosaChiraq = (() => {
         bits.push({ x: hero.x + between(-7, 7), y: hero.y, z: between(6, 26), vx: 0, vy: 0, vz: 34, age: 0, life: 0.5, color: '#ff4a55' });
       }
       opp.life -= damage; opp.hurt = 0.12;
-      opp.vx += vx; opp.vy += vy;
+      const heavy = opp.kind === 'swat' ? 0.45 : 1;
+      opp.vx += vx * heavy; opp.vy += vy * heavy;
       burst(opp.x, opp.y, 16, 4, ['#cf2c3f', '#8a1424', '#f7696c'], 45);
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
-      score.opps++; score[opp.kind === 'police' ? 'police' : 'snitches']++;
+      score.opps++; score[opp.kind === 'snitch' ? 'snitches' : 'police']++;
       exp += EXP[opp.kind];
       combo.count++; combo.left = 2.2;
       const multi = Math.min(5, 1 + Math.floor(combo.count / 5));
@@ -1388,6 +1452,7 @@ window.sosaChiraq = (() => {
       if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
       offers = [];
       while (offers.length < 2) { const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || 'health'; if (!offers.includes(kind)) { offers.push(kind); delete pool[kind]; } }
+      guest = another();
       chosenPerk = 0; shake = 0; flash = Math.min(flash, 0.3);
       state = 'perks'; since = 0;
       sound.level();
@@ -1403,7 +1468,7 @@ window.sosaChiraq = (() => {
       if (kind === 'aezakmi') clock.quiet = perk.seconds;
       if (kind === 'audi') { hero.car = perk.seconds; hero.speed = 0; }
       if (kind === 'glo') {
-        friend = { x: hero.x + 12, y: hero.y + 4, angle: hero.angle, fit: 1 - outfit, health: perk.health, left: perk.seconds, wait: 0.3, step: 0, moving: false, hurt: 0, kick: 0, look: 0, hand: 1 };
+        friend = { x: hero.x + 12, y: hero.y + 4, angle: hero.angle, fit: guest, gun: any(Object.keys(perk.guns)), health: perk.health, left: perk.seconds, wait: 0.3, step: 0, moving: false, hurt: 0, kick: 0, look: 0, hand: 1 };
         push(friend, 6);
         burst(friend.x, friend.y, 14, 16, ['#ffffff', '#c2c6d2', OUTFITS[friend.fit].color]);
       }
@@ -1448,22 +1513,23 @@ window.sosaChiraq = (() => {
       const f = friend;
       f.left -= dt; f.wait -= dt; f.hurt -= dt; f.kick -= dt; f.look -= dt;
       if (f.left <= 0) { burst(f.x, f.y, 14, 18, ['#ffffff', '#c2c6d2', OUTFITS[f.fit].color]); friend = null; return; }
+      const w = PERKS.glo.guns[f.gun];
       let target = null; let near = 1e9; let close1 = null; let least = 1e9;
       for (const o of opps) {
         const d = Math.hypot(o.x - f.x, o.y - f.y);
         if (d < least) { least = d; close1 = o; }
-        if (d < near && d < 190 && free(f.x, f.y, o.x, o.y) === 1) { near = d; target = o; }
+        if (d < near && d < w.reach + 60 && free(f.x, f.y, o.x, o.y) === 1) { near = d; target = o; }
       }
       const away = Math.hypot(hero.x - f.x, hero.y - f.y); let go = null;
       const toward = (p) => { const to = free(f.x, f.y, p.x, p.y, 6) === 1 ? [p.x, p.y] : p === hero && wayFrom(f.x, f.y); return to ? [to[0] - f.x, to[1] - f.y] : null; };
-      if (least < 44) go = [f.x - close1.x + (hero.x - f.x) * 0.2, f.y - close1.y + (hero.y - f.y) * 0.2]; else if (away > 85) go = toward(hero); else if (target && near > 120) go = toward(target);
+      if (least < 44) go = [f.x - close1.x + (hero.x - f.x) * 0.2, f.y - close1.y + (hero.y - f.y) * 0.2]; else if (away > 85) go = toward(hero); else if (target && near > w.near) go = toward(target);
       f.moving = Boolean(go);
       if (go) {
         const l = Math.hypot(...go) || 1;
         const v = PLAYER_SPEED * (1 + hero.shoes * PERKS.shoes.more) * dt; f.x += go[0] / l * v; f.y += go[1] / l * v;
         f.angle = Math.atan2(go[1], go[0]); f.step = (f.step + dt * 11) % STEPS;
       }
-      if (target) { const a = Math.atan2(target.y - f.y, target.x - f.x); f.shot = a; f.look = 0.3; if (f.wait <= 0) { f.wait = 0.24; fireFrom(f, 'dual', a, 'friend'); } }
+      if (target) { const a = Math.atan2(target.y - f.y, target.x - f.x); f.shot = a; f.look = 0.3; if (f.wait <= 0 && near < w.reach) { f.wait = w.wait; fireFrom(f, f.gun, a, 'friend'); } }
       f.x = clamp(f.x, 9, WORLD.w - 9); f.y = clamp(f.y, WALL + 6, 712);
       push(f, 6);
     }
@@ -1521,7 +1587,7 @@ window.sosaChiraq = (() => {
           const was = o.punch;
           o.punch += dt;
           if (was < 0.26 && o.punch >= 0.26 && d < 21 && state === 'playing') struck(o, whom);
-          if (o.punch > 0.46) { o.punch = 0; o.wait = o.kind === 'police' ? 0.45 : 0.7; }
+          if (o.punch > 0.46) { o.punch = 0; o.wait = o.kind === 'snitch' ? 0.7 : 0.45; }
           o.angle = Math.atan2(dy, dx);
         } else if (d < 15 && !calmed && o.wait <= 0 && state === 'playing') o.punch = 0.001;
         else if (d > 12 && state !== 'dying') {
@@ -1648,7 +1714,7 @@ window.sosaChiraq = (() => {
         at(o.hurt > 0.04 ? tinted(picture, 'rgb(255 255 255 / 0.75)') : picture, o.x, o.y, FRAME.ox, FRAME.oy);
         // Dizzy bubbles over the drugged ones
         if (o.kind === 'snitch') { const k = (o.sway * 0.4) % 1; pen.fillStyle = k < 0.6 ? '#b08be0' : '#7550a4'; pen.fillRect(Math.round(o.x + Math.sin(o.sway * 2) * 5), Math.round(o.y - 32 - k * 9), k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1); }
-        if (o.life < o.full) { pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(o.x) - 7, Math.round(o.y) - 36, 14, 3); pen.fillStyle = o.kind === 'police' ? '#67b6ea' : '#f0505a'; pen.fillRect(Math.round(o.x) - 6, Math.round(o.y) - 35, Math.ceil(12 * clamp(o.life / o.full)), 1); }
+        if (o.life < o.full) { pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(o.x) - 7, Math.round(o.y) - 36, 14, 3); pen.fillStyle = o.kind === 'snitch' ? '#f0505a' : '#67b6ea'; pen.fillRect(Math.round(o.x) - 6, Math.round(o.y) - 35, Math.ceil(12 * clamp(o.life / o.full)), 1); }
       }]);
       for (const i of drops) if (near(i.x, i.y)) list.push([i.y, () => {
         if (i.life - i.age < 3.5 && Math.floor(i.age * 6) % 2) return;
@@ -1661,7 +1727,7 @@ window.sosaChiraq = (() => {
       if (friend) list.push([friend.y, () => {
         if (friend.left < 2 && Math.floor(friend.left * 8) % 2) return;
         pen.drawImage(shadow, Math.round(friend.x) - 11, Math.round(friend.y) - 6);
-        drawMan(friend, friend.fit, 'dual');
+        drawMan(friend, friend.fit, friend.gun);
         const [bx, by] = [Math.round(friend.x) - 8, Math.round(friend.y) - 38];
         pen.fillStyle = '#0a0912'; pen.fillRect(bx, by, 16, 3); pen.fillStyle = '#39ff7a'; pen.fillRect(bx + 1, by + 1, Math.ceil(14 * clamp(friend.health / PERKS.glo.health)), 1);
       }]);
@@ -1845,13 +1911,13 @@ window.sosaChiraq = (() => {
         pen.drawImage(a, x, topAt); pen.drawImage(b, x + a.width + 6, topAt); under = topAt + a.height;
       }
       middle(pen, 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
-      const bottom = H - inset[2] - (tall ? Math.round(H * 0.16) : 30);
+      const bottom = H - inset[2] - (tall ? Math.round(H * 0.16) : touch ? 38 : 30);
       const room = bottom - under - 34;
-      const big = Math.floor(Math.min(4.5, room / 35, (W / 2 - 14) / 21) * 2) / 2;
-      const cardW = Math.round(Math.min(W / 2 - 8, 24 * big + 8)); const cardH = Math.round(35 * big + 22);
+      const big = Math.floor(Math.min(4.5, room / 35, (W / OUTFITS.length - (tall ? 5 : 14)) / 21) * 2) / 2;
+      const cardW = Math.round(Math.min((W - 8) / OUTFITS.length - (tall ? 3 : 8), 24 * big + 8)); const cardH = Math.round(35 * big + 22);
       const cardY = Math.round(under + 18 + (room + 10 - cardH) / 2);
       cards = OUTFITS.map((o, i) => {
-        const x = Math.round(W / 2 + (i ? 4 : -4 - cardW)); const on = i === outfit;
+        const gap = tall ? 3 : 8; const x = Math.round(W / 2 - (OUTFITS.length * (cardW + gap) - gap) / 2 + i * (cardW + gap)); const on = i === outfit;
         frameBox(x, cardY, cardW, cardH, on ? o.color : '#353946', on ? 'rgb(18 16 30 / 0.85)' : 'rgb(8 7 14 / 0.7)');
         if (on) { pen.fillStyle = o.color; pen.fillRect(x, cardY - 1, cardW, 1); pen.fillRect(x, cardY + cardH, cardW, 1); pen.fillRect(x - 1, cardY, 1, cardH); pen.fillRect(x + cardW, cardY, 1, cardH); }
         // The chosen one turns around slowly, so that the outfit can be seen from all sides.
@@ -1867,7 +1933,7 @@ window.sosaChiraq = (() => {
       if (!touch) {
         const y = Math.round(cardY + cardH / 2); const push1 = Math.floor(now * 2) % 2;
         pen.fillStyle = '#ffffff';
-        for (let k = 0; k < 5; k++) { pen.fillRect(cards[0].x - 14 + k - push1, y - k, 1, k * 2 + 1); pen.fillRect(cards[1].x + cardW + 13 - k + push1, y - k, 1, k * 2 + 1); }
+        for (let k = 0; k < 5; k++) { pen.fillRect(cards[0].x - 14 + k - push1, y - k, 1, k * 2 + 1); pen.fillRect(cards[cards.length - 1].x + cardW + 13 - k + push1, y - k, 1, k * 2 + 1); }
       }
     }
 
@@ -1888,7 +1954,7 @@ window.sosaChiraq = (() => {
         if (i === chosenPerk && !touch) { pen.fillStyle = p.color; pen.fillRect(x, y - 1, w, 1); pen.fillRect(x, y + h, w, 1); pen.fillRect(x - 1, y, 1, h); pen.fillRect(x + w, y, 1, h); }
         pen.globalAlpha = on ? 1 : 0.55;
         const light = glow(30, p.color); pen.drawImage(light, Math.round(x + w / 2) - 30, y + 8);
-        const picture = perkPicture(kind, 1 - outfit); pen.drawImage(picture, Math.round(x + w / 2) - picture.width / 2, y + 56 - picture.height);
+        const picture = perkPicture(kind, guest); pen.drawImage(picture, Math.round(x + w / 2) - picture.width / 2, y + 56 - picture.height);
         let at = y + 60;
         for (const line of wrap(p.name, 2, w - 8)) { middle(pen, line, x + w / 2, at, '#ffffff', 2); at += 13; }
         at += 2;
@@ -2142,7 +2208,7 @@ window.sosaChiraq = (() => {
         return;
       }
       if (e.repeat) return;
-      if (state === 'choose') { if (go === 'left') pick(0); else if (go === 'right') pick(OUTFITS.length - 1); else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = go === 'left' ? 0 : 1; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
+      if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = go === 'left' ? 0 : 1; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
     function keyUp(e) {
       const go = KEYS[e.code] || KEYS[e.key];
@@ -2233,9 +2299,9 @@ window.sosaChiraq = (() => {
       const jobs = [];
       for (let who = 0; who < SNITCHES.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('snitch', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
       for (let who = 0; who < POLICE.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('police', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
-      for (const [kind, list] of [['snitch', SNITCHES], ['police', POLICE]]) list.forEach((_, who) => { for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture(kind, who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, true)); });
+      for (const [kind, list] of [['snitch', SNITCHES], ['police', POLICE], ['swat', SQUAD]]) list.forEach((_, who) => { for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture(kind, who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, true)); });
       for (let a = 0; a < 24; a++) jobs.push(() => carPicture(a / 24 * TAU));
-      Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, 1 - outfit)));
+      Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guest)));
       PROPS.forEach((p) => jobs.unshift(() => propPicture(p)));
       (function work() {
         if (state === 'over') return;
@@ -2249,7 +2315,7 @@ window.sosaChiraq = (() => {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, render, suv,
-      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, usePerk, takePerk, levelUp, offers: () => offers, offer(a, b) { offers = [a, b]; }, level: () => level, friend: () => friend, quiet: () => clock.quiet, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, usePerk, takePerk, levelUp, offers: () => offers, offer(a, b) { offers = [a, b]; }, level: () => level, friend: () => friend, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guest, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       bombs: () => bombs, shots: () => shots,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };

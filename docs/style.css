@@ -53,6 +53,9 @@ h1, header p, #apps > li > p, #log p, #log h2, #log ol li { width: fit-content; 
   font-weight: 700;
   text-decoration: none;
 }
+/* A long description goes on under the name. */
+#apps > li > p { padding-left: 2ch; }
+.name { margin-left: -2ch; }
 .name::before { content: '\00a0\00a0'; }
 .selected .name::before { content: '> '; }
 .selected .name { color: var(--glow); }
@@ -76,10 +79,10 @@ h1, header p, #apps > li > p, #log p, #log h2, #log ol li { width: fit-content; 
   text-decoration: none;
 }
 .open:hover { background: var(--glow); }
-.left { display: inline-block; min-width: 13ch; text-indent: 0; }
+.left { display: inline-block; min-width: 15ch; text-indent: 0; }
 .link { border: 0; background: none; color: var(--phosphor); font: inherit; text-decoration: none; cursor: pointer; }
 .link:hover { color: var(--glow); text-decoration: underline; }
-.entry p:has(> .left) { padding-left: 14ch; text-indent: -14ch; }
+.entry p:has(> .left) { padding-left: 16ch; text-indent: -16ch; }
 .plain { display: inline-block; margin-top: 1rem; color: var(--phosphor); }
 
 #console {
@@ -130,6 +133,7 @@ footer { margin-top: auto; padding: 1.5rem 0 max(1rem, env(safe-area-inset-botto
 footer p { width: fit-content; }
 
 @media (min-width: 48rem) {
+  .name { min-width: 17ch; }
   .terminal { width: min(100%, 47rem); margin: 0 auto; padding-top: 16vh; }
 }
 @media (max-width: 30rem) {
