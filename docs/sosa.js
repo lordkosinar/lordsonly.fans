@@ -49,9 +49,9 @@ window.sosaChiraq = (() => {
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
-    Arrows know only 8 directions, so they get more help than the stick, the most of it up and down.
+    Arrows know only 8 directions, so they get more help than the sticks, the most of it up and down. sight: the right stick, stick: a tap on it.
   */
-  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 } };
+  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
   // How the Opps come, by seconds of the round
   const most = (time) => Math.min(28, 7 + time * 0.24, 22 + time * 0.02);          // so many at once, new ones come when some are gone
   const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.0075);               // seconds between two of them
@@ -1113,7 +1113,11 @@ window.sosaChiraq = (() => {
     const held = new Set();
     let firing = false;
     const stick = { id: null, dx: 0, dy: 0 };      // it stays in its place, only the knob moves
-    let trigger = null;            // the finger on the button
+    const sight = { id: null, dx: 0, dy: 0, moved: false, at: 0 };      // the right one turns the hero and shoots
+    let tapped = false;            // or the direction of one shot
+    let trigger = null;            // the pressed button of a mouse
+    const aiming = () => sight.id !== null && Math.hypot(sight.dx, sight.dy) > 0.35;
+    function letGo() { for (const s of [stick, sight]) { s.id = null; s.dx = s.dy = 0; } held.clear(); firing = tapped = false; trigger = null; }
 
     const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
     function wish() {
@@ -1255,7 +1259,7 @@ window.sosaChiraq = (() => {
     function aim() {
       let angle = hero.angle; let least = 1e9;
       const reach = (WEAPONS[gun()].reach || 150) * 0.97;
-      const help = stick.id === null && !touch ? AIM.keys : AIM.stick;
+      const help = !touch ? AIM.keys : aiming() ? AIM.sight : AIM.stick;
       const cone = help.angle + help.upright * Math.abs(Math.sin(hero.angle));
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
@@ -1364,7 +1368,7 @@ window.sosaChiraq = (() => {
       sound.punch();
       burst(hero.x, hero.y, 18, 5, ['#ffffff', '#f7696c'], 45);
       if (hero.health > 0) return;
-      state = 'dying'; since = 0; held.clear(); firing = false; trigger = null;
+      state = 'dying'; since = 0; letGo();
       sound.over();
       finishRound();
     }
@@ -1478,10 +1482,11 @@ window.sosaChiraq = (() => {
           hero.leap -= dt;
           if (hero.leap > 0.4) { hero.x += hero.jump[0] * dt; hero.y += hero.jump[1] * dt; }
         } else if (hero.moving) {
-          hero.angle = Math.atan2(y, x);
+          if (!aiming()) hero.angle = Math.atan2(y, x);
           const v = PLAYER_SPEED * (1 + hero.shoes * PERKS.shoes.more) * (hero.fast > 0 ? EXTRAS.pill.more : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
           hero.x += x * v * dt; hero.y += y * v * dt;
-          hero.step = (hero.step + dt * 11) % STEPS;
+          // Backwards when he shoots behind himself
+          hero.step = (hero.step + dt * 11 * (aiming() && x * sight.dx + y * sight.dy < 0 ? -1 : 1) + STEPS) % STEPS;
         }
         hero.x = clamp(hero.x, 9, WORLD.w - 9); hero.y = clamp(hero.y, WALL + 6, 712);
         push(hero, 6);
@@ -1491,7 +1496,10 @@ window.sosaChiraq = (() => {
         if (hero.car <= 0) {
           // The time of the weapons stands still in the car.
           hero.ammoLeft -= dt; hero.boom -= dt; hero.vampire -= dt; hero.mini -= dt;
-          if (hero.leap <= 0.4 && (firing || trigger !== null) && hero.wait <= 0) shoot();
+          if (aiming()) hero.angle = Math.atan2(sight.dy, sight.dx);
+          // The only grenade flies when the finger lets go, so there is time to aim.
+          const holds = aiming() && !(gun() === 'grenade' && hero.ammoLeft <= 0);
+          if (hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0) { if (tapped) [hero.angle] = tapped; shoot(); tapped = false; }
         }
         if (friend) help(dt);
       }
@@ -1710,6 +1718,12 @@ window.sosaChiraq = (() => {
       pen.drawImage(shadow, x - 11, y - 6);
       if (hero.vampire > 0) pen.drawImage(glow(24, '#ff2a3d'), x - 24, y - 30);
       if (hero.boom > 0) pen.drawImage(glow(24, '#ff8a2b'), x - 24, y - 30);
+      if (touch && aiming()) {
+        // Dots show where he aims.
+        pen.fillStyle = '#f0505a';
+        for (let i = 0; i < 6; i++) { pen.globalAlpha = 0.75 - i * 0.11; pen.fillRect(Math.round(x + sight.dx / Math.hypot(sight.dx, sight.dy) * (26 + i * 9)), Math.round(y - 12 + sight.dy / Math.hypot(sight.dx, sight.dy) * (26 + i * 9)), 2, 2); }
+        pen.globalAlpha = 1;
+      }
       drawMan(hero, outfit, gun(), hero.leap > 0.4 ? Math.sin((0.9 - hero.leap) / 0.5 * Math.PI) * 22 : 0);
     }
     function drawMan(who, fit, kind, high = 0) {
@@ -1793,8 +1807,7 @@ window.sosaChiraq = (() => {
     }
 
     const STICK = 32;
-    const home = () => ({ x: 42 + inset[3], y: H - 48 - inset[2] });
-    const button = () => ({ x: W - 38 - inset[1], y: H - 46 - inset[2], r: 24 });
+    const home = (right) => ({ x: right ? W - 42 - inset[1] : 42 + inset[3], y: H - 48 - inset[2] });
     const discPicture = (r, colors) => once(`disc${r}${colors}`, () => { const s = sheet(r * 2 + 1, r * 2 + 1); const old = pen; const ink = s.getContext('2d'); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { ink.fillStyle = d > r - 1.7 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; ink.fillRect(r + i, r + j, 1, 1); } } return old && s; });
     function controls() {
       if (!touch) return;
@@ -1802,11 +1815,14 @@ window.sosaChiraq = (() => {
       pen.globalAlpha = stick.id === null ? 0.5 : 0.75;
       pen.drawImage(discPicture(STICK, ['rgb(20 20 32 / 0.55)', 'rgb(40 42 60 / 0.55)', '#959db0']), h.x - STICK, h.y - STICK);
       pen.drawImage(discPicture(13, ['#5b6172', '#959db0', '#0e0f16']), Math.round(h.x + stick.dx * 20) - 13, Math.round(h.y + stick.dy * 20) - 13);
-      const b = button(); const down = trigger !== null;
-      pen.globalAlpha = down ? 0.95 : 0.7;
-      pen.drawImage(discPicture(24, down ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), b.x - 24, b.y - 24);
-      const word = hero.car > 0 ? 'DRIVE' : gun() === 'grenade' ? 'THROW' : 'SHOOT';
-      middle(pen, word, b.x, b.y - 2, '#ffffff');
+      // The right one is only for weapons, in the car it waits.
+      const g = home(1); const down = sight.id !== null; const drives = hero.car > 0;
+      pen.globalAlpha = drives ? 0.2 : down ? 0.8 : 0.55;
+      pen.drawImage(discPicture(STICK, ['rgb(48 10 20 / 0.55)', 'rgb(80 20 34 / 0.55)', '#f0505a']), g.x - STICK, g.y - STICK);
+      const kx = Math.round(g.x + sight.dx * 20); const ky = Math.round(g.y + sight.dy * 20);
+      pen.globalAlpha = drives ? 0.2 : down ? 1 : 0.8;
+      pen.drawImage(discPicture(14, aiming() ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), kx - 14, ky - 14);
+      if (!drives) middle(pen, gun() === 'grenade' ? 'THROW' : 'SHOOT', kx + 1, ky - 2, '#ffffff');
       pen.globalAlpha = 1;
     }
 
@@ -2057,7 +2073,7 @@ window.sosaChiraq = (() => {
 
     let shown = null;
     const say = (what) => { if (what !== shown) { shown = what; words.textContent = what; } };
-    const how = () => (touch ? 'Left thumb moves, right thumb shoots. You shoot where you look.' : 'Arrows move, Space shoots where you look. P pauses.');
+    const how = () => (touch ? 'Left stick walks. Right stick aims and shoots.' : 'Arrows move, Space shoots where you look. P pauses.');
 
     let before = performance.now();
     function loop(now) {
@@ -2072,7 +2088,7 @@ window.sosaChiraq = (() => {
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(touch ? 'Tap an outfit, tap it again to start.' : 'Left and right arrows choose, Space starts.');
-      if (state === 'playing') { advance(dt); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' && hero.ammoLeft <= 0 ? (touch ? 'One throw. It flies where you look.' : 'One throw. Space throws it where you look.') : ''); }
+      if (state === 'playing') { advance(dt); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' && hero.ammoLeft <= 0 ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }
@@ -2082,13 +2098,13 @@ window.sosaChiraq = (() => {
       try { localStorage.setItem('sosa-outfit', outfit); } catch { /* private window */ }
       sound.go();
       reset();
-      state = 'playing'; since = 0; held.clear(); firing = false;
+      state = 'playing'; since = 0; letGo();
     }
     function pick(i) { if (i !== outfit) { outfit = i; since = 0.3; sound.choose(); } }
     function again() { if (state === 'dead' && since > 0.9) { state = 'choose'; since = 0; firing = false; } }
     function pause() {
       if (state !== 'playing') return;
-      state = 'paused'; held.clear(); firing = false; trigger = null; stick.id = null; stick.dx = stick.dy = 0;
+      state = 'paused'; letGo();
       hush();
       say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape ends the game.');
     }
@@ -2135,12 +2151,13 @@ window.sosaChiraq = (() => {
     }
 
     const place = (e) => { const box1 = root.getBoundingClientRect(); return [e.clientX - box1.left, e.clientY - box1.top]; };
-    function lean(x, y) {
-      const h = home(); const reach = 20 * scale;
+    function lean(one, x, y) {
+      const h = home(one === sight); const reach = 20 * scale;
       let dx = (x - h.x * scale) / reach; let dy = (y - h.y * scale) / reach; const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
       if (l < 0.2) dx = dy = 0;
-      stick.dx = dx; stick.dy = dy;
+      one.dx = dx; one.dy = dy;
+      if (one === sight && aiming()) sight.moved = true;
     }
     function pointerDown(e) {
       if (e.target === close) return;
@@ -2156,7 +2173,14 @@ window.sosaChiraq = (() => {
       } else if (state === 'paused') resume();
       else if (state === 'dead') again();
       else if (state === 'playing') {
-        if (!touch) { if (e.button === 0) trigger = e.pointerId; } else if (x > root.clientWidth * 0.55) { trigger = e.pointerId; } else if (stick.id === null && Math.hypot(x / scale - home().x, y / scale - home().y) < STICK * 1.7) { stick.id = e.pointerId; lean(x, y); }
+        if (!touch) { if (e.button === 0) trigger = e.pointerId; } else {
+          for (const one of [stick, sight]) {
+            const h = home(one === sight);
+            if (one.id !== null || Math.hypot(x / scale - h.x, y / scale - h.y) > STICK * 1.7 || (x > root.clientWidth / 2) !== (one === sight)) continue;
+            one.id = e.pointerId; one.moved = false; one.at = performance.now();
+            lean(one, x, y);
+          }
+        }
         try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
       }
     }
@@ -2164,15 +2188,28 @@ window.sosaChiraq = (() => {
       wake();
       if (e.pointerId === trigger) trigger = null;
       if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
+      if (e.pointerId === sight.id) {
+        const throws = gun() === 'grenade' && hero.ammoLeft <= 0 && aiming();
+        if (state === 'playing' && hero.car <= 0 && e.type === 'pointerup' && (throws || (!sight.moved && performance.now() - sight.at < 300))) {
+          tapped = [throws ? Math.atan2(sight.dy, sight.dx) : hero.angle];
+        }
+        sight.id = null; sight.dx = sight.dy = 0;
+      }
     }
     const hidden = () => { if (document.hidden) { pause(); hush(); } else wake(); };
     addEventListener('keydown', key, true); addEventListener('keyup', keyUp, true);
     addEventListener('resize', resize); addEventListener('blur', pause);
     document.addEventListener('visibilitychange', hidden);
     root.addEventListener('pointerdown', pointerDown);
-    root.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) lean(...place(e)); });
+    root.addEventListener('pointermove', (e) => { for (const one of [stick, sight]) if (e.pointerId === one.id) lean(one, ...place(e)); });
     root.addEventListener('pointerup', pointerUp); root.addEventListener('pointercancel', pointerUp);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Only this stops the magnifier and the selecting of text under a held finger on an iPhone.
+    for (const kind of ['touchstart', 'touchmove']) root.addEventListener(kind, (e) => { if (e.target !== close && e.cancelable) e.preventDefault(); }, { passive: false });
+    root.addEventListener('touchend', () => wake());
+    root.addEventListener('selectstart', (e) => e.preventDefault());
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    getSelection()?.removeAllRanges();
     root.addEventListener('click', (e) => { e.stopPropagation(); wake(); });
     close.addEventListener('click', finish);
 
@@ -2209,10 +2246,11 @@ window.sosaChiraq = (() => {
     })();
 
     return {
-      finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, audio, deck: () => deck, aim,
+      finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, render, suv,
       give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, usePerk, takePerk, levelUp, offers: () => offers, offer(a, b) { offers = [a, b]; }, level: () => level, friend: () => friend, quiet: () => clock.quiet, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      bombs: () => bombs, shots: () => shots,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };
   };
