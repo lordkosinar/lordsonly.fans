@@ -23,8 +23,8 @@ window.sosaChiraq = (() => {
     ak: { name: 'AK47', wait: 0.15, damage: 3, pellets: 1, spread: 0.05, speed: 540, reach: 280, ammo: 40, kick: 2 },
     // The Tec-9s kill faster up close, the Uzi is more exact and reaches further.
     tec9: { name: 'DUAL TEC-9', wait: 0.055, damage: 0.7, pellets: 1, spread: 0.15, speed: 470, reach: 210, ammo: 120, kick: 1 },
-    // through: how many Opps one bullet goes through
-    spas: { name: 'SPAS12', wait: 0.9, damage: 2.2, pellets: 8, spread: 0.36, speed: 480, reach: 150, ammo: 12, kick: 5, through: 2 },
+    // through: how many Opps one bullet goes through, behind: share of the damage for the next one behind the first
+    spas: { name: 'SPAS12', wait: 0.9, damage: 2.2, pellets: 8, spread: 0.26, speed: 480, reach: 190, ammo: 12, kick: 5, through: 2, behind: 0.5 },
     deagle: { name: 'DEAGLE', wait: 0.6, damage: 5, pellets: 1, spread: 0.015, speed: 620, reach: 300, ammo: 14, kick: 4, through: Infinity },
     grenade: { name: 'GRENADE', wait: 0.4, ammo: 1 },
     minigun: { name: 'MINIGUN', wait: 0.045, damage: 0.9, pellets: 1, spread: 0.1, speed: 520, reach: 260, ammo: Infinity, kick: 2 },     // only from a perk
@@ -1522,7 +1522,7 @@ window.sosaChiraq = (() => {
       who.shot = angle; who.kick = Math.min(0.09, w.wait + 0.02); who.look = 0.3;
       for (let i = 0; i < w.pellets; i++) {
         const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
-        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, by, boom: by === 'hero' && hero.boom > 0 });
+        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, behind: w.behind || 1, by, boom: by === 'hero' && hero.boom > 0 });
       }
       casings.push({ x: who.x, y: who.y, z: 16, vx: Math.cos(angle + 2) * 30, vy: Math.sin(angle + 2) * 22, vz: 45, color: kind === 'shotgun' || kind === 'spas' ? '#cf2c3f' : '#ffcf3f' });
       sound[kind]();
@@ -1833,7 +1833,7 @@ window.sosaChiraq = (() => {
           if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { if (through) met.push([u, o]); else { t = u; hit = o; } }
         }
         s.left -= Math.hypot(nx - s.x, ny - s.y);
-        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { through.add(o); hurt(o, s.damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); if (through.size >= s.most) s.left = 0; }
+        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); if (through.size >= s.most) s.left = 0; }
         if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
         s.x = nx; s.y = ny; s.first = false;
       }
