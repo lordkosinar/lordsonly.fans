@@ -20,7 +20,7 @@ window.sosaChiraq = (() => {
     uzi: { name: 'UZI', wait: 0.075, damage: 0.75, pellets: 1, spread: 0.1, speed: 480, reach: 240, ammo: 90, kick: 1 },
     shotgun: { name: 'SHOTGUN', wait: 0.78, damage: 1.43, pellets: 8, spread: 0.42, speed: 460, reach: 135, ammo: 16, kick: 3 },
     dual: { name: 'DUAL GLOCK', wait: 0.18, damage: 1, pellets: 1, spread: 0.03, speed: 430, reach: 240, ammo: 60, kick: 1 },
-    ak: { name: 'AK47', wait: 0.15, damage: 1.5, pellets: 1, spread: 0.05, speed: 540, reach: 280, ammo: 40, kick: 2 },
+    ak: { name: 'AK47', wait: 0.15, damage: 3, pellets: 1, spread: 0.05, speed: 540, reach: 280, ammo: 40, kick: 2 },
     grenade: { name: 'GRENADE', wait: 0.4, ammo: 1 },
     minigun: { name: 'MINIGUN', wait: 0.045, damage: 0.9, pellets: 1, spread: 0.1, speed: 520, reach: 260, ammo: Infinity, kick: 2 },     // only from a perk
   };
@@ -53,10 +53,11 @@ window.sosaChiraq = (() => {
   */
   const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 } };
   // How the Opps come, by seconds of the round
-  const most = (time) => Math.min(66, 7 + time * 0.24);                            // snitches come only up to so many Opps at once
-  const snitchWait = (time) => Math.max(0.3, 1.75 - time * 0.0075);                // seconds between two of them
-  const squad = (time) => Math.min(5, 1 + Math.floor(time / 65));                  // police in one arrival
-  const policeWait = (time) => Math.max(9, 21 - time * 0.04);
+  const most = (time) => Math.min(28, 7 + time * 0.24, 22 + time * 0.02);          // so many at once, new ones come when some are gone
+  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.0075);               // seconds between two of them
+  const squad = (time) => Math.min(3, 1 + Math.floor(time / 65));                  // police in one arrival
+  const policeWait = (time) => Math.max(12, 21 - time * 0.04);
+  const MOST_POLICE = 6;                                                           // of those at once
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, police: 2 };
   const nextLevel = (level) => 8 + level * 4;
@@ -67,6 +68,7 @@ window.sosaChiraq = (() => {
     boom: { name: 'EXPLOSIVE AMMO', tag: 'BOOM', text: '5 SECONDS. EVERY BULLET BLOWS UP', share: 15, seconds: 5, reach: 27, more: 1.5, color: '#ff7a2b' },
     vampire: { name: 'VAMPIRIC AMMO', tag: 'VAMPIRE', text: '10 SECONDS. YOUR DAMAGE HEALS YOU', share: 15, seconds: 10, heals: 2, color: '#ff4a55' },
     minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, seconds: 10, slow: 0.7, color: '#c2c6d2' },
+    shoes: { name: 'NEW SHOES', text: '+5% SPEED UNTIL THE END OF THE ROUND', share: 15, more: 0.05, color: '#7dff9a' },
     glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '20 SECONDS. YOUR OTHER FIT FIGHTS WITH YOU', share: 13, seconds: 20, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS', share: 3, seconds: 60, color: '#4a90ff' },
@@ -126,6 +128,7 @@ window.sosaChiraq = (() => {
     teal: ramp('0c2a30 154750 227078 3d9d9c 7accc0'),
     cream: ramp('4b4336 7a6d55 a99a78 d1c49c ece3c4'),
     burnt: ramp('0b0a0d 17151a 26232a 3a343a 57494a'),
+    pearl: ramp('5d6078 82869c a4a9bb c2c6d3 d9dce5 ebedf2 f7f8fb ffffff'),
     concrete: ramp('34333f 53525f 777684 9c9ba6 c2c1c8'),
   };
   const DARK = pack('0a0912');
@@ -159,6 +162,7 @@ window.sosaChiraq = (() => {
   };
 
   function meet(part, o, d) {
+    if (part.kind === 'solid') return march(o, d);
     if (part.kind === 'ball') {
       const [rx, ry, rz] = part.r;
       const ox = (o[0] - part.p[0]) / rx; const oy = (o[1] - part.p[1]) / ry; const oz = (o[2] - part.p[2]) / rz;
@@ -572,47 +576,118 @@ window.sosaChiraq = (() => {
       return undefined;
     }), box([0, 0, 16.4], [0.6, 4.6, 2.2], C.steel), box([0, 0, 16.4], [4.6, 0.6, 2.2], C.steel)],
   });
-  // The white SUV of the perk, its front is on the +x side
+  /*
+    The white SUV of the perk, after the first Audi Q7, its front is on the +x side. Flat blocks can not have its curves,
+    so it is a solid given by its outline: how high it is along its length, and how wide it is at each height.
+  */
+  const Q7 = {
+    top: [[-42, 9], [-41.4, 19.5], [-38.4, 22.4], [-33.4, 29.4], [-27, 30.6], [-14, 31.4], [-4, 31], [3, 29.6], [18.4, 21.6], [27, 20.9], [35, 19.3], [39.6, 17.4], [41.4, 14.4], [42, 9]],
+    wide: [[3.6, 14.9], [6, 16.1], [10, 16.6], [15, 16.7], [17.6, 16.4], [20.4, 15.5], [21.4, 14.7], [29, 11.4], [32, 10.4]],
+    wheels: [25, -24], hub: 7.6, arch: 9, tall: 1.17,
+  };
+  const along = (line, v) => {
+    if (v <= line[0][0]) return line[0][1];
+    for (let i = 1; i < line.length; i++) if (v <= line[i][0]) { const [a, b] = [line[i - 1], line[i]]; return mix(a[1], b[1], (v - a[0]) / (b[0] - a[0])); }
+    return line[line.length - 1][1];
+  };
+  // Below zero inside of the body
+  function bodywork(x, y, z) {
+    const beside = Math.abs(y); const real = z; z /= Q7.tall;          // the outline is lower than the car
+    const corner = x > 30 ? ((x - 30) / 12) ** 2 * 4.6 : x < -33 ? ((-33 - x) / 9) ** 2 * 2.8 : 0;
+    let flare = 0;
+    for (const w of Q7.wheels) { const d = Math.hypot(x - w, real - Q7.hub); if (d < 12.6) flare = Math.max(flare, 0.8 * ease((12.6 - d) / 3)); }
+    const roof = z - along(Q7.top, x) + (beside / 16) ** 2 * (x > 18 ? 2.4 : 1.1);
+    let out = Math.max(roof * 0.75, beside - along(Q7.wide, z) + corner - flare, 3.6 - z, x - 42 + (z < 6 ? 6 - z : 0) * 0.5, -42 - x);
+    for (const w of Q7.wheels) out = Math.max(out, Math.min(Q7.arch - Math.hypot(x - w, real - Q7.hub), beside - 10));
+    return out;
+  }
+  function march(o, d) {
+    let t = -1e9; let end = 1e9;
+    for (const [k, lo, hi] of [[0, -42.5, 42.5], [1, -18, 18], [2, 3, 37.5]]) {
+      if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo || o[k] > hi) return null; continue; }
+      const a = (lo - o[k]) / d[k]; const b = (hi - o[k]) / d[k];
+      t = Math.max(t, Math.min(a, b)); end = Math.min(end, Math.max(a, b));
+    }
+    const at = (s) => bodywork(o[0] + d[0] * s, o[1] + d[1] * s, o[2] + d[2] * s);
+    for (; t < end; ) {
+      const v = at(t);
+      if (v < 0.03) {
+        const p = o.map((w, i) => w + d[i] * t); const e = 0.35;
+        return [t, unit([0, 1, 2].map((i) => { const a = [...p]; const b = [...p]; a[i] += e; b[i] -= e; return bodywork(...a) - bodywork(...b); }))];
+      }
+      t += Math.max(0.12, v * 0.6);
+    }
+    return null;
+  }
   function suv() {
-    const parts = [];
-    const white = (q, level = 0) => flat(C.white, 0.05 + level);
-    parts.push(block([0, 0, 12], 44, [[1, 0, 0.1, 38], [-1, 0, 0.06, 38], [0, 1, 0.1, 16], [0, -1, 0.1, 16], [0, 0, 1, 8], [0, 0, -1, 7.4], [1, 0, 2.4, 52]], C.white, (q, n) => {
-      const [x, y, z] = q; const wide1 = Math.abs(y);
-      if (Math.abs(n[1]) > 0.7) {
-        if (Math.hypot(Math.abs(x) - 23.5, z + 6.4) < 8) return flat(C.black, -0.2);
-        if (z < -4) return flat(C.steel, 0.05);
-        if ([-15, 1, 15].some((k) => Math.abs(x - k) < 0.45) && z < 7) return white(q, -0.45);
-        if (z > 3.4 && z < 4.4 && (Math.abs(x + 10) < 2 || Math.abs(x - 6) < 2)) return flat(C.steel, 0.35);
-        return white(q, Math.abs(z - 1.6) < 0.5 ? -0.3 : 0);
+    const P = C.pearl;
+    const paint = (q, n) => {
+      const [x, y] = q; const z = q[2] / Q7.tall; const beside = Math.abs(y);
+      // Inside of the arches and under the doors
+      if (Q7.wheels.some((w) => Math.hypot(x - w, q[2] - Q7.hub) < Q7.arch + 0.25) && beside < 16.2) return flat(C.black, -0.6);
+      if (z < 5) return flat(C.steel, -0.1);
+      const nose = x > 33 && n[0] > 0.35 && z < 18.2; const tail = x < -36 && n[0] < -0.35;
+      if (nose) {
+        // The big single frame with the rings, narrower at the bottom
+        const half = 5.2 + (z - 6) * 0.17;
+        if (z > 6.2 && z < 17.6 && beside < half + 0.8) {
+          if (beside > half || z > 16.8 || z < 7) return flat(C.steel, 0.55);
+          if ([-3, -1, 1, 3].some((k) => Math.abs(Math.hypot(y - k, (z - 14.2) * 0.85) - 1.2) < 0.36)) return flat(C.pearl, 0.1);
+          if (z > 8.4 && z < 10.8 && beside < 3.4) return flat(C.steel, 0.1);
+          return flat(C.black, Math.floor(z * 1.1) % 2 ? -0.1 : -0.45);
+        }
+        // Headlights go up to the sides, with the orange corner
+        if (beside > 7.4 && z > 13.4 + (beside - 7.4) * 0.1 && z < 16 + (beside - 7.4) * 0.16) return beside > 14.4 ? flat(C.orange, 0.15) : Math.hypot(beside - 9.6, z - 14.9) < 0.9 || Math.hypot(beside - 12, z - 15.1) < 0.8 ? flat(C.white, 0.5) : flat(C.steel, 0.12);
+        if (beside > 7.6 && beside < 14.4 && z > 6.4 && z < 10.2) return flat(C.black, z > 8 && z < 8.8 ? 0.35 : -0.3);
       }
-      if (n[0] > 0.7) {
-        if (wide1 < 7.4 && z > -4.6 && z < 4.4) return wide1 > 6.6 || z > 3.6 || z < -3.8 ? flat(C.steel, 0.6) : flat(C.black, Math.floor(y + 20) % 2 ? 0.1 : -0.1);
-        if (wide1 > 8.6 && z > 0.6 && z < 4) return flat(C.lit1, 0.5);
-        if (z < -4.6) return flat(C.black);
+      if (x > 34.6 && x < 37 && Math.abs(n[1]) > 0.5 && z > 14.2 && z < 17.2) return flat(C.orange, 0.1);
+      if (tail) {
+        if (z > 22 && z < 28.6 && beside < 11.6 - (z - 22) * 0.3) return flat(C.lens, (y + z + 40) % 11 < 2.5 ? 0.2 : -0.15);
+        if (z > 14.6 && z < 19.4 && beside > 6.6) return flat(C.puffer, z > 16.4 && z < 17.4 ? 0.35 : 0);
+        if ([-2.7, -0.9, 0.9, 2.7].some((k) => Math.abs(Math.hypot(y - k, z - 18) - 1.3) < 0.4)) return flat(C.steel, 0.2);
+        if (z > 11 && z < 13.8 && beside < 4.4) return flat(C.steel, 0.45);
+        if (z < 7.4) return flat(C.steel);
       }
-      if (n[0] < -0.7) {
-        if (z > 1.6 && z < 4 && wide1 > 1) return flat(C.puffer, 0.2);
-        if (z < -4) return flat(C.black);
-        if (wide1 < 4.4 && z > -2.6 && z < 0.2) return flat(C.steel, 0.5);
+      if (z > 21.2) {
+        const slope = 18.4 - (z - 21.6) * 1.93;           // the line of the windshield
+        if (n[0] > 0.3 && x > 2 && x < 19.5) return beside > 13.7 - (z - 21) * 0.33 ? flat(P) : flat(C.lens, (y * 0.8 + z * 1.6 + 60) % 15 < 3 ? 0.3 : -0.12);
+        if (Math.abs(n[1]) > 0.5) {
+          const front = slope - 2.2; const back = -36.4 + (z - 21.6) * 1.0; const up = 28.7 - Math.max(0, -14 - x) * 0.055;
+          if (x < front && x > back && z > 21.8 && z < up) return Math.abs(x + 3.6) < 0.45 || Math.abs(x + 20.6) < 0.45 ? flat(C.black, 0.1) : flat(C.lens, (x + z * 1.4 + 70) % 17 < 3 ? 0.16 : -0.2);
+          if (x < front + 1.4 && x > back - 1.2 && z < up + 0.9) return flat(C.steel, 0.35);                                               // chrome around the windows
+          return flat(P);
+        }
+        if (n[2] > 0.8 && beside < 7.8 && x < -1 && x > -27) return Math.abs(x + 11) < 0.7 ? flat(C.steel, -0.1) : flat(C.lens, (x - y + 60) % 19 < 3 ? -0.05 : -0.25);
+        return flat(P);
       }
-      return white(q, n[2] > 0.8 && x > 16 && Math.abs(wide1 - 9) < 0.5 ? -0.3 : 0);
-    }));
-    parts.push(block([-7, 0, 24.4], 32, [[1, 0, 0.95, 23], [-1, 0, 0.4, 28], [0, 1, 0.32, 13.4], [0, -1, 0.32, 13.4], [0, 0, 1, 5.4], [0, 0, -1, 5]], C.white, (q, n) => {
-      const [x, y, z] = q;
-      if (n[2] > 0.95) return Math.abs(Math.abs(y) - 10.6) < 0.8 ? flat(C.steel, 0.4) : Math.abs(y) < 7.4 && x > -12 && x < 11 ? flat(C.lens, 0.1) : white(q);
       if (Math.abs(n[1]) > 0.6) {
-        if (z > 4 || z < -3.6 || Math.abs(x - 7) < 0.8 || Math.abs(x + 9) < 0.8 || x > 20 - (z + 5) * 0.95 || x < -24.5 + (z + 5) * 0.4) return white(q);
-        return flat(C.lens, (x + z * 1.4 + 60) % 13 < 3 ? 0.28 : -0.05);
+        if (z < 6.6) return flat(P, -0.45);
+        if ([12.6, -3.8, -19.6].some((k) => Math.abs(x - k + (k < -10 && z < 16 ? (16 - z) * -0.25 : 0)) < 0.35) && z > 7) return flat(P, -0.42);
+        if (z > 16.1 && z < 17 && (Math.abs(x + 0.8) < 1.9 || Math.abs(x + 16.4) < 1.9)) return flat(C.steel, 0.3);
+        if (Math.abs(z - 18.2) < 0.4) return flat(P, 0.12);
+        return flat(P, z < 9.6 ? -0.22 : z < 17.8 ? -0.07 : 0);
       }
-      return z > 4.2 || Math.abs(y) > 12.4 - (z + 5) * 0.32 ? white(q) : flat(C.lens, (y + z + 40) % 11 < 3 ? 0.35 : 0.08);
-    }));
-    for (const [x, y] of [[23.5, 15], [23.5, -15], [-23.5, 15], [-23.5, -15]]) {
-      parts.push(drum([x, y * 0.94, 6], 6.4, 2, C.black, (q, n) => { if (Math.abs(n[1]) < 0.7) return undefined; const d = Math.hypot(q[0], q[2]); return d < 4.6 && (d < 1.3 || Math.floor((Math.atan2(q[2], q[0]) + 7) / TAU * 10) % 2) ? flat(C.white, 0) : undefined; }, 1));
+      // Two edges on the hood
+      if (n[2] > 0.7 && x > 18 && Math.abs(beside - 8.6 - (x - 18) * -0.06) < 0.45) return flat(P, -0.2);
+      return flat(P);
+    };
+    const parts = [{ kind: 'solid', p: [0, 0, 0], R: 58, c: P, tex: paint }];
+    for (const s of [1, -1]) {
+      parts.push(tube([-29, s * 10.2, 34.8], [-2, s * 10.2, 35.6], 0.7, C.steel, () => flat(C.steel, 0.35)));
+      parts.push(ball([11.4, s * 18, 25.4], [2, 2.5, 2.1], P), tube([11.4, s * 14.5, 24], [11.4, s * 17, 24.6], 0.7, C.black));
+      for (const x of Q7.wheels) {
+        parts.push(drum([x, s * 14.2, Q7.hub], 7.6, 2.3, C.black, (q, n) => {
+          if (Math.abs(n[1]) < 0.7) return flat(C.black, -0.2);
+          const d = Math.hypot(q[0], q[2]); const a = ((Math.atan2(q[2], q[0]) + TAU * 1.25) / TAU * 5) % 1;
+          if (d > 6) return flat(C.black, -0.1);
+          return d > 5.4 || d < 1.4 || Math.abs(a - 0.5) < 0.2 ? flat(C.white, d < 0.7 ? -0.5 : -0.05) : flat(C.black, -0.4);
+        }, 1));
+      }
     }
     return parts;
   }
-  const CAR = { w: 104, h: 92, ox: 52, oy: 58 };
-  const carPicture = (angle) => { const a = side(angle, 24); return once(`suv/${a}`, () => render(suv(), { ...CAR, yaw: a / 24 * TAU, dither: true })); };
+  const CAR = { w: 112, h: 106, ox: 56, oy: 70 };
+  const carPicture = (angle) => { const a = side(angle, 24); return once(`suv/${a}`, () => render(suv(), { ...CAR, yaw: a / 24 * TAU })); };
 
   // What stands on the card of a perk
   function perkPicture(kind, other) {
@@ -628,7 +703,17 @@ window.sosaChiraq = (() => {
       if (kind === 'boom') return card([...[-1, 0, 1].flatMap((k) => [drum([0, k * 5.4, 5], 2, 5, C.gold), ball([0, k * 5.4, 10], [2, 2, 4.6], k ? C.rust : C.puffer, () => flat(k ? C.rust : C.puffer, 0.15)), ball([0, k * 5.4, 16.6 + (k ? 0 : 1)], [1.6, 1.7, 2.8], C.orange, () => flat(C.orange, 0.4))])], { yaw: Math.PI / 2, scale: 2.1 });
       if (kind === 'vampire') return card([ball([0, 0, 6.4], [5, 6, 6], C.potion, (q) => flat(C.potion, -0.12)), ...[0, 1, 2, 3, 4].map((i) => ball([0, 0, 10 + i * 1.9], [3.6 - i * 0.6, 4.6 - i * 0.9, 2.4], C.potion, () => flat(C.potion, -0.12))), ...[-1, 1].map((k) => tube([5, k * 2.4, 8.4], [5.6, k * 2.1, 4], 1, C.white, () => flat(C.white, 0.3)))], { yaw: Math.PI / 2, scale: 2.2 });
       if (kind === 'minigun') return card(weapon('minigun', [-6, 0, 7]), { scale: 2.7, yaw: 0.25, oy: 46 });
-      if (kind === 'audi') return card(suv(), { scale: 0.86, yaw: 0.6, tilt: 0.4, oy: 36 });
+      if (kind === 'audi') return card(suv(), { w: 92, h: 60, ox: 46, oy: 46, scale: 1, yaw: 0.62, tilt: 0.26, dither: false });
+      if (kind === 'shoes') {
+        // A pair of red high tops with a white sole
+        const shoe = (x, y) => [
+          block([x, y, 1.3], 12, [[1, 0, 0.3, 8.6], [-1, 0, 0, 7], [0, 1, 0, 3], [0, -1, 0, 3], [0, 0, 1, 1.3], [0, 0, -1, 1.3]], C.white, () => flat(C.white, 0.2)),
+          ball([x + 4.4, y, 3.4], [4.2, 2.9, 2.8], C.puffer, () => flat(C.white, 0.05)),
+          block([x - 1, y, 5.2], 12, [[1, 0, 1.1, 5.6], [-1, 0, 0, 5.8], [0, 1, 0.1, 2.8], [0, -1, 0.1, 2.8], [0, 0, 1, 2.6], [0, 0, -1, 3]], C.puffer, (q, n) => (n[0] > 0.4 && Math.abs(q[1]) < 1.7 ? flat(C.white, Math.floor(q[2] + 9) % 2 ? 0.2 : -0.35) : Math.abs(n[1]) > 0.6 && Math.abs(q[2] + 0.4 - q[0] * 0.25) < 0.8 ? flat(C.white, 0.2) : undefined)),
+          block([x - 3.4, y, 8.6], 9, [[1, 0, 0.2, 3.4], [-1, 0, 0, 3.4], [0, 1, 0, 2.6], [0, -1, 0, 2.6], [0, 0, 1, 2], [0, 0, -1, 3]], C.puffer, (q, n) => (n[2] > 0.8 ? flat(C.black) : undefined)),
+        ];
+        return card([...shoe(-3, -5), ...shoe(2, 4)], { yaw: 0.3, scale: 2.5, oy: 40, tilt: 0.36 });
+      }
       if (kind === 'glo') return face(OUTFITS[other], 3);
       const canvas = face(POLICE[0], 3); const ink = canvas.getContext('2d');
       for (let i = -19; i <= 19; i++) for (const k of [-1, 1]) { ink.fillStyle = '#0a0912'; ink.fillRect(34 + i, 22 + i * k, 6, 5); }
@@ -679,12 +764,6 @@ window.sosaChiraq = (() => {
     { x: -80, y: 716, w: 80 + 296, h: 120 }, { x: 376, y: 716, w: 336, h: 120 }, { x: 792, y: 716, w: 420, h: 120 },
     ...PROPS.map((p) => { const [w, h] = p.q % 2 ? [p.hd, p.hw] : [p.hw, p.hd]; return { x: p.x - w, y: p.y - h * SQUASH, w: w * 2, h: h * 2 * SQUASH }; }),
   ];
-  // Where the Opps come from
-  const GATES = [
-    [-16, 220], [-16, 260], [-16, 306], [-16, 180], [-16, 360], [1136, 220], [1136, 260], [1136, 310], [1136, 180], [1136, 360],
-    [378, 40], [770, 40], [336, 776], [752, 776], [-16, 600], [-16, 480], [1136, 620], [1136, 520],
-  ];
-
   function cross(ax, ay, bx, by, box1, grow = 0) {
     let t0 = 0; let t1 = 1;
     for (const [a, d, lo, hi] of [[ax, bx - ax, box1.x - grow, box1.x + box1.w + grow], [ay, by - ay, box1.y - grow, box1.y + box1.h + grow]]) {
@@ -1016,7 +1095,7 @@ window.sosaChiraq = (() => {
     try { record = Number(localStorage.getItem('sosa')) || 0; } catch { /* private window */ }
 
     function reset() {
-      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, full: 100, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, full: 100, shoes: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friend = null; level = 1; exp = 0;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -1059,9 +1138,30 @@ window.sosaChiraq = (() => {
     }
 
     function seen(x, y, more = 14) { return x > camera.x - more && x < camera.x + W + more && y > camera.y - more && y < camera.y + H + more + 20; }
+    /*
+      Opps come from every side: from just outside of the picture, on a place from which they can walk to the player.
+      The side with the fewest Opps has the best chance. At the edge of the block they come from the outside.
+    */
     function gate() {
-      const list = GATES.filter(([x, y]) => !seen(x, y)).sort((a, b) => Math.hypot(a[0] - hero.x, a[1] - hero.y) - Math.hypot(b[0] - hero.x, b[1] - hero.y));
-      return any(list.slice(0, 5)) || any(GATES);
+      const around = [1, 1, 1, 1];                               // right, down, left, up
+      for (const o of opps) around[Math.round(Math.atan2(o.y - hero.y, o.x - hero.x) / TAU * 4 + 4) % 4]++;
+      const places = [];
+      for (let k = 0; k < 4; k++) {
+        const found = [];
+        for (let i = 0; i < 30 && found.length < 3; i++) {
+          const out = between(20, 60); const u = Math.random();
+          let x = k === 0 ? camera.x + W + out : k === 2 ? camera.x - out : camera.x + u * W;
+          const y = k === 1 ? camera.y + H + 26 + out : k === 3 ? camera.y - out + 4 : camera.y + u * H;
+          if (y < WALL) { const [a, b] = any(ALLEYS); x = clamp(x, a + 9, b - 9); }        // between the houses
+          if (x < -40 || x > WORLD.w + 40 || y < -30 || y > WORLD.h + 26 || seen(x, y)) continue;
+          const cell = cellOf(x, y);
+          if (!blocked[cell] && way[cell] < 1e8 && !SOLID.some((s) => x > s.x - 5 && x < s.x + s.w + 5 && y > s.y - 5 && y < s.y + s.h + 5)) found.push([x, y]);
+        }
+        if (found.length) places.push([any(found), 1 / around[k] ** 1.5]);
+      }
+      let luck = Math.random() * places.reduce((sum, p) => sum + p[1], 0);
+      for (const [at, share] of places) { luck -= share; if (luck <= 0) return at; }
+      return hero.x > WORLD.w / 2 ? [-24, 260] : [WORLD.w + 24, 260];
     }
     function enter(kind, at = gate()) {
       const hard = clamp(time / 240);
@@ -1083,11 +1183,9 @@ window.sosaChiraq = (() => {
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
       if (clock.police <= 0) {
-        const at = gate();
-        for (let i = 0; i < squad(time); i++) enter('police', [at[0] + (i % 2) * 12, at[1] + i * 9]);
-        siren = 2.6;
-        float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2);
-        sound.siren();
+        const room = MOST_POLICE - opps.filter((o) => o.kind === 'police').length;
+        for (let i = 0; i < Math.min(room, squad(time)); i++) enter('police');
+        if (room > 0) { siren = 2.6; float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2); sound.siren(); }
         clock.police = policeWait(time) * between(0.85, 1.2);
       }
       // Sometimes something lies on the street
@@ -1293,6 +1391,7 @@ window.sosaChiraq = (() => {
     function usePerk(kind) {
       const perk = PERKS[kind];
       if (kind === 'health') { hero.full += perk.more; hero.health += perk.more; }
+      if (kind === 'shoes') hero.shoes++;
       if (kind === 'ammo') { hero.ammoLeft = perk.seconds; if (hero.weapon === 'glock') { hero.weapon = 'dual'; hero.ammo = WEAPONS.dual.ammo; } }
       if (kind === 'boom') hero.boom = perk.seconds;
       if (kind === 'vampire') hero.vampire = perk.seconds;
@@ -1322,7 +1421,7 @@ window.sosaChiraq = (() => {
       push(hero, 13);
       // Against a wreck it only slows down.
       hero.speed = Math.min(hero.speed, Math.hypot(hero.x - was[0], hero.y - was[1]) / dt * 1.3 + 30);
-      const long = 38 * Math.hypot(c, n * SQUASH);
+      const long = 42 * Math.hypot(c, n * SQUASH);
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const along = Math.abs(dx * c + dy * n); const beside = Math.abs(dy * c - dx * n);
         if (along > long + 4 || beside > 17) continue;
@@ -1357,7 +1456,7 @@ window.sosaChiraq = (() => {
       f.moving = Boolean(go);
       if (go) {
         const l = Math.hypot(...go) || 1;
-        f.x += go[0] / l * PLAYER_SPEED * dt; f.y += go[1] / l * PLAYER_SPEED * dt;
+        const v = PLAYER_SPEED * (1 + hero.shoes * PERKS.shoes.more) * dt; f.x += go[0] / l * v; f.y += go[1] / l * v;
         f.angle = Math.atan2(go[1], go[0]); f.step = (f.step + dt * 11) % STEPS;
       }
       if (target) { const a = Math.atan2(target.y - f.y, target.x - f.x); f.shot = a; f.look = 0.3; if (f.wait <= 0) { f.wait = 0.24; fireFrom(f, 'dual', a, 'friend'); } }
@@ -1380,7 +1479,7 @@ window.sosaChiraq = (() => {
           if (hero.leap > 0.4) { hero.x += hero.jump[0] * dt; hero.y += hero.jump[1] * dt; }
         } else if (hero.moving) {
           hero.angle = Math.atan2(y, x);
-          const v = PLAYER_SPEED * (hero.fast > 0 ? EXTRAS.pill.more : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
+          const v = PLAYER_SPEED * (1 + hero.shoes * PERKS.shoes.more) * (hero.fast > 0 ? EXTRAS.pill.more : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
           hero.x += x * v * dt; hero.y += y * v * dt;
           hero.step = (hero.step + dt * 11) % STEPS;
         }
@@ -1773,7 +1872,7 @@ window.sosaChiraq = (() => {
         if (i === chosenPerk && !touch) { pen.fillStyle = p.color; pen.fillRect(x, y - 1, w, 1); pen.fillRect(x, y + h, w, 1); pen.fillRect(x - 1, y, 1, h); pen.fillRect(x + w, y, 1, h); }
         pen.globalAlpha = on ? 1 : 0.55;
         const light = glow(30, p.color); pen.drawImage(light, Math.round(x + w / 2) - 30, y + 8);
-        pen.drawImage(perkPicture(kind, 1 - outfit), Math.round(x + w / 2) - 36, y + 4);
+        const picture = perkPicture(kind, 1 - outfit); pen.drawImage(picture, Math.round(x + w / 2) - picture.width / 2, y + 56 - picture.height);
         let at = y + 60;
         for (const line of wrap(p.name, 2, w - 8)) { middle(pen, line, x + w / 2, at, '#ffffff', 2); at += 13; }
         at += 2;
@@ -2112,6 +2211,7 @@ window.sosaChiraq = (() => {
     return {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
+      carPicture, render, suv,
       give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, usePerk, takePerk, levelUp, offers: () => offers, offer(a, b) { offers = [a, b]; }, level: () => level, friend: () => friend, quiet: () => clock.quiet, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };
