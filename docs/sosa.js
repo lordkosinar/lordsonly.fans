@@ -21,9 +21,14 @@ window.sosaChiraq = (() => {
     shotgun: { name: 'SHOTGUN', wait: 0.78, damage: 1.43, pellets: 8, spread: 0.42, speed: 460, reach: 135, ammo: 16, kick: 3 },
     dual: { name: 'DUAL GLOCK', wait: 0.18, damage: 1, pellets: 1, spread: 0.03, speed: 430, reach: 240, ammo: 60, kick: 1 },
     ak: { name: 'AK47', wait: 0.15, damage: 3, pellets: 1, spread: 0.05, speed: 540, reach: 280, ammo: 40, kick: 2 },
+    // The Tec-9s kill faster up close, the Uzi is more exact and reaches further.
+    tec9: { name: 'DUAL TEC-9', wait: 0.055, damage: 0.7, pellets: 1, spread: 0.15, speed: 470, reach: 210, ammo: 120, kick: 1 },
+    // through: the bullet flies on through everybody in its way
+    deagle: { name: 'DEAGLE', wait: 0.6, damage: 5, pellets: 1, spread: 0.015, speed: 620, reach: 300, ammo: 14, kick: 4, through: true },
     grenade: { name: 'GRENADE', wait: 0.4, ammo: 1 },
     minigun: { name: 'MINIGUN', wait: 0.045, damage: 0.9, pellets: 1, spread: 0.1, speed: 520, reach: 260, ammo: Infinity, kick: 2 },     // only from a perk
   };
+  const TWO = { dual: 'glock', tec9: 'tec9' };                    // weapons held in both hands
   // What the other things do, and what the player is told about them
   const EXTRAS = {
     potion: { name: 'POTION' },
@@ -31,19 +36,21 @@ window.sosaChiraq = (() => {
     lean: { name: 'LEAN', seconds: 10, slow: 0.7, tell: 'Lean: full health, and the Opps are 30% slower for 10 seconds.' },
     joint: { name: 'JOINT', seconds: 5, tell: 'Joint: nothing can hurt you for 5 seconds.' },
     bling: { name: 'BLING', seconds: 30, more: 2, tell: 'Bling: every Opp gives double XP for 30 seconds.' },
+    brick: { name: 'BRICK', tell: 'Brick: a level up right away.' },
     nuke: { name: 'NUKE', tell: 'Nuke: every Opp on the block is gone.' },
   };
   // Spawn rates. fromOpp: chance of each thing after a kill, the rest is nothing. street: shares of what lies around.
   const RATES = {
-    fromOpp: { potion: 0.045, uzi: 0.035, dual: 0.035, shotgun: 0.03, ak: 0.02, grenade: 0.02, pill: 0.015, lean: 0.008, joint: 0.007, bling: 0.01, nuke: 0.0015 },
-    street: { potion: 18.5, uzi: 18, dual: 18, shotgun: 17, ak: 12.5, bling: 5, nuke: 1 },      // out of 100, the rest is nothing
-    drugs: { pill: 50, lean: 25, joint: 25 }, drugsEvery: [18, 28],      // these fall only from the Snitches, on the street they lie with the skill of the dealer
+    fromOpp: { potion: 0.045, uzi: 0.035, dual: 0.035, shotgun: 0.03, ak: 0.02, tec9: 0.015, deagle: 0.015, grenade: 0.02, pill: 0.015, lean: 0.008, joint: 0.007, bling: 0.01, nuke: 0.0015, brick: 0.001 },
+    special: { swat: { brick: 0.08 } },                           // instead of the rates above, only from this kind of Opp
+    street: { potion: 18.5, uzi: 18, dual: 18, shotgun: 17, ak: 12.5, tec9: 5, deagle: 5, bling: 5, nuke: 1 },
+    drugs: { pill: 48.5, lean: 25, joint: 25, brick: 1.5 }, drugsEvery: [18, 28],      // these fall only from the Snitches (a brick from everybody), on the street they lie with the skill of the dealer
     lowHealth: 0.05,               // added to the potion under 40 health
     streetEvery: [22, 32], grenadeEvery: [30, 45],
     armed: { police: [0.15, 60], snitch: [0.08, 45] },            // share with a baton or a bat, from which second
   };
   const ARMED = 1.5;               // a baton or a bat hurts so much more than a fist
-  const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 10, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
+  const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 4, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
   const BLAST = { reach: 62, damage: 8 };
   const POTION = 35;               // health in one potion, the full health is 100
   const HITS = { snitch: 7, police: 11, swat: 15 };
@@ -407,7 +414,7 @@ window.sosaChiraq = (() => {
     for (const s of [-1, 1]) {
       const shoulder = [0, s * 5.6, 19.4];
       let hand = [2 - swing * s * 3.6, s * 7.4, 10.6]; let elbow = [-0.6 - swing * s * 1.6, s * 7.4, 14.6];
-      if (hold === 'glock') { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (hold === 'dual') { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (hold === 'grenade') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
+      if (hold === 'glock' || hold === 'deagle') { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (TWO[hold]) { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (hold === 'grenade') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
         hand = s > 0 ? [4.6, 3.6, 15.4] : [10.4, 1.4, 16.2]; elbow = s > 0 ? [0, 7.4, 15] : [4.6, -4.6, 15.2];
       }
       if (slack && !punch) { hand = [4.6 + swing * s * 2, s * 5.6, 10.2]; elbow = [2, s * 6.6, 14.6]; }
@@ -429,7 +436,7 @@ window.sosaChiraq = (() => {
       }
       parts.push(ball(hand, [1.7, 1.6, 1.7], look.skin));
       if (look.watch && s < 0) parts.push(ball(hand.map((v, i) => mix(v, elbow[i], 0.32)), [1.9, 1.9, 1], C.gold));
-      if (hold && (s > 0 || hold === 'dual')) parts.push(...weapon(hold === 'dual' ? 'glock' : hold, hand));
+      if (hold && (s > 0 || TWO[hold])) parts.push(...weapon(TWO[hold] || hold, hand));
     }
 
     // Head
@@ -500,6 +507,11 @@ window.sosaChiraq = (() => {
   function weapon(kind, [x, y, z]) {
     const at = (a, b, c) => [x + a, y + b, z + c];
     if (kind === 'glock') return [box(at(2.2, 0, 1.5), [3.4, 0.75, 1], C.steel), box(at(0, 0, 0), [0.9, 0.7, 1.7], C.steel)];
+    if (kind === 'deagle') {
+      return [box(at(3.4, 0, 2.2), [4.6, 0.85, 0.75], C.steel, (q) => flat(C.steel, q[0] < -2.6 && Math.floor(q[0] * 2 + 40) % 2 ? 0.1 : 0.55)), box(at(5.2, 0, 1.1), [2.4, 0.7, 0.45], C.steel, () => flat(C.steel, 0.2)), box(at(8.2, 0, 2.2), [0.35, 0.5, 0.4], C.black),
+        tube(at(1.2, 0, 0.9), at(-0.8, 0, -3), 1, C.black), tube(at(3.6, 0, 0.6), at(2.6, 0, -1), 0.4, C.steel), tube(at(2.6, 0, -1), at(1, 0, -1), 0.4, C.steel)];
+    }
+    if (kind === 'tec9') return [box(at(1.4, 0, 1.7), [3.6, 0.9, 1.1], C.black), tube(at(5, 0, 1.8), at(9.4, 0, 1.8), 0.8, C.steel, (q) => flat(C.steel, Math.floor(q[0] * 1.2 + 40) % 2 ? 0.2 : -0.2)), box(at(3.4, 0, -1.8), [0.8, 0.65, 2.9], C.steel), box(at(-0.8, 0, -0.6), [0.8, 0.7, 1.7], C.black)];
     if (kind === 'minigun') {
       return [...Array.from({ length: 5 }, (_, i) => { const a = i / 5 * TAU; return tube(at(4, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), at(15, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), 0.7, C.steel, () => flat(C.steel, i % 2 ? 0.25 : 0.05)); }),
         drum(at(13.4, 0, 1), 2.7, 0.7, C.black, undefined, 0), drum(at(1.4, 0, 1), 3, 3, C.steel, undefined, 0), box(at(-3, 0, 1), [2, 1.8, 2], C.black), box(at(1, 0, -3), [2, 2, 1.6], C.olive)];
@@ -640,6 +652,12 @@ window.sosaChiraq = (() => {
       drum([0, 0, 15.6], 5.9, 0.6, C.white), drum([0, 0, 16.2], 4.8, 0.5, C.plum, () => flat(C.plum, 0.45))],
     joint: () => [tube([0, -8, 4], [0, 4.6, 8], 1.35, C.white, (q) => (q[1] < -5 ? flat(C.cream) : flat(C.white, 0.15))), tube([0, 4.6, 8], [0, 6.4, 8.6], 1.45, C.orange, () => flat(C.orange, 0.4)), ball([0, 8.6, 12.4], [1.5, 1.5, 1.5], C.gray), ball([0, 7.4, 16], [1.2, 1.2, 1.2], C.gray)],
     // A gold chain with a big stone
+    // White under a clear foil, brown tape around both ends, a cut from which it spills
+    brick: () => [box([0, 0, 5], [3.4, 8, 3.8], C.white, (q, n) => {
+      if (Math.abs(Math.abs(q[1]) - 5.2) < 1.1) return flat(C.wood, n[2] > 0.7 ? 0.4 : 0.15);
+      if (Math.abs(q[1] - q[2] * 0.7) < 0.55 && Math.abs(q[2]) < 2.4) return flat(C.steel, 0.1);
+      return flat(C.white, n[2] > 0.7 ? 0.4 : 0.22);
+    }), ball([4, 1.6, 0.9], [2, 3.2, 1.5], C.white, () => flat(C.white, 0.45))],
     bling: () => [...Array.from({ length: 11 }, (_, i) => { const a = Math.PI * (0.02 + i / 10 * 0.96); return ball([0, Math.cos(a) * 6.4, 8.6 + Math.sin(a) * 7.4], [1.2, 1.3, 1.3], C.gold, () => flat(C.gold, i % 2 ? 0.25 : 0)); }),
       ...[-1, 1].map((k) => tube([0, k * 6.4, 8.8], [0.6, k * 2, 5.2], 1, C.gold)),
       block([1, 0, 3.6], 7, [[0, 1, 1, 3.6], [0, -1, 1, 3.6], [0, 1, -1.1, 3.4], [0, -1, -1.1, 3.4], [0, 0, 1, 2.6], [1, 0, 0, 1.6], [-1, 0, 0, 1.6]], C.glass, (q) => (Math.abs(q[1]) + Math.abs(q[2]) > 3.3 ? flat(C.gold, 0.3) : flat(C.glass, Math.floor(q[1] * 1.1 + q[2] * 1.3 + 20) % 2 ? 0.55 : 0.3)))],
@@ -1344,7 +1362,8 @@ window.sosaChiraq = (() => {
     function drop(opp) {
       const rates = { ...RATES.fromOpp };
       if (hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
-      if (opp.kind !== 'snitch') for (const drug of Object.keys(RATES.drugs)) delete rates[drug];
+      if (opp.kind !== 'snitch') for (const drug of Object.keys(RATES.drugs)) if (drug !== 'brick') delete rates[drug];
+      Object.assign(rates, RATES.special[opp.kind]);
       const kind = chosen(rates, 1);
       // What falls outside of the street could not be reached.
       if (kind) drops.push({ kind, x: clamp(opp.x, 14, WORLD.w - 14), y: clamp(opp.y, WALL + 10, 706), age: 0, life: 14 });
@@ -1370,11 +1389,10 @@ window.sosaChiraq = (() => {
           slow = seconds('lean'); hero.health = hero.full;
           if (++hero.leans >= BELLY.leans) {
             hero.leans = 0; hero.belly = BELLY.seconds;
-            float(BELLY.name, hero.x - wide(BELLY.name, 2) / 2, hero.y - 54, BELLY.color, 2);
-            note = { text: `Lean belly: the Opps hurt you only half as much for ${BELLY.seconds} seconds.`, until: time + 4 };
-            sound.level();
+            bellyUp();
           }
         }
+        if (item.kind === 'brick') exp += nextLevel(level);           // what was already collected stays
         if (item.kind === 'nuke') nuke();
         return;
       }
@@ -1387,6 +1405,15 @@ window.sosaChiraq = (() => {
       sound.pick();
     }
 
+    // Purple waves go out from the player when the lean belly starts.
+    function bellyUp() {
+      float(BELLY.name, hero.x - wide(BELLY.name, 3) / 2, hero.y - 62, BELLY.color, 3);
+      note = { text: `Lean belly: the Opps hurt you only half as much for ${BELLY.seconds} seconds.`, until: time + 4 };
+      for (const [k, r] of [48, 84, 120].entries()) bits.push({ ring: true, colors: ['#a05aff', '#7a35d8', '#ffffff', '#c08aff'], r, x: hero.x, y: hero.y, age: k * -0.13, life: 0.6 });
+      burst(hero.x, hero.y, 16, 46, ['#c08aff', '#a05aff', '#ffffff', '#7a35d8'], 170);
+      if (!calm) shake = Math.max(shake, 8);
+      sound.belly();
+    }
     function nuke() {
       sound.nuke();
       flash = 1;
@@ -1434,11 +1461,11 @@ window.sosaChiraq = (() => {
     // by: hero or friend, only what the hero does himself heals him or explodes
     function fireFrom(who, kind, angle, by) {
       const w = WEAPONS[kind];
-      who.hand = kind === 'dual' ? -who.hand : 1;
+      who.hand = TWO[kind] ? -who.hand : 1;
       who.shot = angle; who.kick = Math.min(0.09, w.wait + 0.02); who.look = 0.3;
       for (let i = 0; i < w.pellets; i++) {
         const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
-        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, by, boom: by === 'hero' && hero.boom > 0 });
+        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), by, boom: by === 'hero' && hero.boom > 0 });
       }
       casings.push({ x: who.x, y: who.y, z: 16, vx: Math.cos(angle + 2) * 30, vy: Math.sin(angle + 2) * 22, vz: 45, color: kind === 'shotgun' ? '#cf2c3f' : '#ffcf3f' });
       sound[kind]();
@@ -1732,13 +1759,13 @@ window.sosaChiraq = (() => {
 
       for (const s of shots) {
         const nx = s.x + s.vx * dt; const ny = s.y + s.vy * dt;
-        let t = free(s.x, s.y, nx, ny); let hit = null;
+        let t = free(s.x, s.y, nx, ny); let hit = null; const through = !s.boom && s.through;
         for (const o of opps) {
-          if (o.gone) continue;
+          if (o.gone || (through && through.has(o))) continue;
           // Distance of the Opp from the way of the bullet
           const lx = nx - s.x; const ly = ny - s.y; const l2 = lx * lx + ly * ly;
           const u = clamp(((o.x - s.x) * lx + (o.y - s.y) * ly) / l2);
-          if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { t = u; hit = o; }
+          if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { if (through) { through.add(o); hurt(o, s.damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); } else { t = u; hit = o; } }
         }
         s.left -= Math.hypot(nx - s.x, ny - s.y);
         if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
@@ -1796,10 +1823,10 @@ window.sosaChiraq = (() => {
     const itemPicture = (kind) => once(`item/${kind}`, () => {
       // Seen from the front, except for the weapons, which lie on their side
       if (MODELS[kind]) return render(MODELS[kind](), { w: 34, h: 26, ox: 17, oy: 22, yaw: kind === 'potion' ? 0 : Math.PI / 2, scale: { potion: 0.95, pill: 1.1, nuke: 1.05 }[kind] || 1, tilt: kind === 'lean' ? 0.45 : 0.25 });
-      const parts = kind === 'dual' ? [...weapon('glock', [-1, -2, 9.6]), ...weapon('glock', [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], ak: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3] }[kind] || [-3, 0, 6]);
-      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, minigun: 1.2, ak: 1.15 }[kind] || 1.3, tilt: 0.25 });
+      const parts = TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], ak: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3] }[kind] || [-3, 0, 6]);
+      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, minigun: 1.2, ak: 1.15, deagle: 1.6, tec9: 1.15 }[kind] || 1.3, tilt: 0.25 });
     });
-    const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', bling: '#ffcf3f' };
+    const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', bling: '#ffcf3f' };
 
     function scene(now) {
       const jolt = shake > 0 ? [Math.round(between(-shake, shake) * 0.5), Math.round(between(-shake, shake) * 0.5)] : [0, 0];
@@ -1857,9 +1884,10 @@ window.sosaChiraq = (() => {
       for (const c of casings) { pen.fillStyle = c.color; pen.fillRect(Math.round(c.x), Math.round(c.y - c.z), 2, 1); }
       for (const b of bits) {
         if (b.ring) {
-          const t = b.age / b.life;
-          at(glow(b.r, t < 0.4 ? '#ffe08a' : '#ff7a2b'), b.x, b.y - 4, b.r, Math.round(b.r * 0.75));
-          pen.fillStyle = t < 0.5 ? '#ffffff' : '#ffcf3f';
+          if (b.age < 0) continue;
+          const t = b.age / b.life; const colors = b.colors || ['#ffe08a', '#ff7a2b', '#ffffff', '#ffcf3f'];
+          at(glow(b.r, t < 0.4 ? colors[0] : colors[1]), b.x, b.y - 4, b.r, Math.round(b.r * 0.75));
+          pen.fillStyle = t < 0.5 ? colors[2] : colors[3];
           for (let a = 0; a < TAU; a += 3 / b.r) pen.fillRect(Math.round(b.x + Math.cos(a) * b.r * ease(t)), Math.round(b.y + Math.sin(a) * b.r * 0.75 * ease(t)), 2, 2);
         } else { pen.fillStyle = b.color; pen.fillRect(Math.round(b.x), Math.round(b.y - b.z), b.age < b.life * 0.5 ? 2 : 1, b.age < b.life * 0.5 ? 2 : 1); }
       }
@@ -1915,8 +1943,8 @@ window.sosaChiraq = (() => {
       const hx = x - Math.round(Math.cos(angle) * back); const hy = y - Math.round(Math.sin(angle) * back);
       const picture = heroPicture(fit, angle, who.moving ? Math.floor(who.step) % STEPS : -1, kind);
       const shotLight = who.kick > 0.045 && kind !== 'grenade';
-      const long = ['shotgun', 'ak', 'minigun'].includes(kind) ? 20 : kind === 'uzi' ? 15 : 17;
-      const aside = kind === 'dual' ? who.hand * 3.8 : 2.6;
+      const long = ['shotgun', 'ak', 'minigun'].includes(kind) ? 20 : kind === 'uzi' ? 15 : kind === 'deagle' ? 20 : 17;
+      const aside = TWO[kind] ? who.hand * 3.8 : 2.6;
       const fx = Math.round(hx + Math.cos(angle) * long - Math.sin(angle) * aside); const fy = Math.round(hy + (Math.sin(angle) * long + Math.cos(angle) * aside) * SQUASH - 15);
       const muzzle = () => {
         pen.drawImage(glow(22, '#ffb84a'), fx - 22, fy - 16);
@@ -1986,7 +2014,6 @@ window.sosaChiraq = (() => {
       write(pen, line, right - wide(line), y + 14, '#c2c6d2');
       // The skills of this round
       const list = Object.keys(SKILLS).filter(has).map((kind) => [has(kind) > 1 ? `${SKILLS[kind].tag} X${has(kind)}` : SKILLS[kind].tag, SKILLS[kind].color]);
-      if (hero.leans > 0) list.push([`LEAN ${hero.leans} OF ${BELLY.leans}`, BELLY.color]);
       list.forEach(([text, color], i) => {
         const top1 = y + 44 + i * 9;
         pen.fillStyle = 'rgb(36 18 63 / 0.75)'; pen.fillRect(right - wide(text) - 7, top1 - 2, wide(text) + 9, 9);
@@ -2241,6 +2268,9 @@ window.sosaChiraq = (() => {
       glock() { crack(5200, 0.14, 0.32); tone('triangle', 210, 55, 0.1, 0.3); },
       uzi() { crack(6200, 0.07, 0.2); tone('triangle', 260, 90, 0.05, 0.16); },
       dual() { sound.glock(); },
+      tec9() { crack(5600, 0.06, 0.18); tone('triangle', 230, 80, 0.045, 0.15); },
+      deagle() { crack(3000, 0.32, 0.5); tone('triangle', 150, 34, 0.26, 0.5); crack(3400, 0.05, 0.08, 'bandpass', 0.3); },
+      belly() { tone('sine', 70, 190, 0.5, 0.5); crack(900, 0.5, 0.25); [262, 330, 392, 523, 659].forEach((f, i) => tone('triangle', f, f * 1.02, 0.3, 0.12, 0.06 + i * 0.07)); },
       minigun() { crack(5600, 0.06, 0.2); tone('triangle', 230, 80, 0.045, 0.17); },
       pop() { if (performance.now() - lastPop < 70) return; lastPop = performance.now(); crack(2400, 0.28, 0.34); tone('sine', 130, 40, 0.2, 0.3); },
       bump() { if (performance.now() - lastBump < 60) return; lastBump = performance.now(); crack(700, 0.12, 0.4); tone('sine', 120, 45, 0.14, 0.4); },
