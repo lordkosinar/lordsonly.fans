@@ -1,0 +1,1679 @@
+'use strict';
+
+/*
+  Sosa 2: Chiraq, the minigame behind the command "game sosa".
+  A top-down shooter: choose an outfit, then hold out on O Block for as long as you can while more and more Opps come.
+  site.js loads this file when the game is started for the first time.
+
+  Everybody and everything is a small model made of balls, tubes and blocks. It is rendered once from the needed side
+  into a pixel picture with few colors, like the swords on the front page, and then only the pictures are drawn.
+*/
+window.sosaChiraq = (() => {
+  const TRACKS = ['sosa1.mp3', 'sosa2.mp3', 'sosa3.mp3'];   // played in a random order, already mixed quiet
+
+  // wait: seconds between shots, spread: radians to each side, ammo: shots in a found weapon
+  const WEAPONS = {
+    glock: { name: 'GLOCK', wait: 0.36, damage: 1, pellets: 1, spread: 0.02, speed: 430, reach: 240, ammo: Infinity, kick: 1 },
+    smg: { name: 'SMG', wait: 0.075, damage: 0.75, pellets: 1, spread: 0.1, speed: 480, reach: 240, ammo: 90, kick: 1 },
+    shotgun: { name: 'SHOTGUN', wait: 0.78, damage: 1.3, pellets: 8, spread: 0.42, speed: 460, reach: 135, ammo: 16, kick: 3 },
+    grenade: { name: 'GRENADE', wait: 0.4, ammo: 1 },
+  };
+  const BLAST = { reach: 62, damage: 8 };
+  const POTION = 35;               // health in one potion, the full health is 100
+  const POINTS = { snitch: 100, police: 250, second: 10 };
+  const PLAYER_SPEED = 84;         // pixels in a second
+  const AIM_HELP = 0.36;           // radians: a shot turns to an Opp who is almost in front of you
+
+  const WORLD = { w: 1120, h: 760 };
+  const TILT = 0.68;               // how much we look from above: 0 from the side, 1.57 straight down
+  const SQUASH = Math.sin(TILT);
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => a + (b - a) * t;
+  const any = (list) => list[Math.floor(Math.random() * list.length)];
+  const between = (a, b) => a + Math.random() * (b - a);
+  const turn = (a, b) => { const d = (b - a) % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
+  // The same number for the same input, so that the street looks the same every time.
+  const chance = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+  const GRAIN = Float32Array.from({ length: 65536 }, (_, i) => chance(i * 1.37));
+  const noise = (x, y) => GRAIN[(Math.floor(y) & 255) << 8 | (Math.floor(x) & 255)];
+  function smooth(x, y) {
+    const i = Math.floor(x); const j = Math.floor(y); const u = ease(x - i); const v = ease(y - j);
+    return mix(mix(noise(i, j), noise(i + 1, j), u), mix(noise(i, j + 1), noise(i + 1, j + 1), u), v);
+  }
+
+  /* ---------- Colors ---------- */
+
+  const pack = (hex) => (255 << 24 | parseInt(hex.slice(4, 6), 16) << 16 | parseInt(hex.slice(2, 4), 16) << 8 | parseInt(hex.slice(0, 2), 16)) >>> 0;
+  const ramp = (text) => text.split(' ').map(pack);
+  const C = {
+    skin: ramp('24130f 3d211a 5a3324 7a4a33 9a6446'),
+    skin2: ramp('3a2016 5d3624 83502f a9713f c89258'),
+    skin3: ramp('6b3d2c 9a6046 c98a66 e6b08a f6cfad'),
+    hair: ramp('07060b 120f18 221b24 3b2e33 54423f'),
+    puffer: ramp('3d0713 6e0c1e a3142b d1243a f0505a ffc9c4'),
+    tee: ramp('77768c a9a8ba d3d2dc f1f0f2 ffffff'),
+    cargo: ramp('3a2616 5d3f24 83603a a88050 c79f6c'),
+    kicks: ramp('5b0b18 97152a cf2c3f f7696c'),
+    denim: ramp('17406e 2467a4 3a90d0 67b6ea a5dafa'),
+    jeans: ramp('0e1326 1a2340 2a3860 43568a'),
+    white: ramp('8b8aa0 bdbccb e6e5ec ffffff'),
+    lens: ramp('0c0a14 1d1826 3d3348 8d7f98'),
+    gold: ramp('7a4a10 c98a1c ffcf3f fff3a8'),
+    steel: ramp('0e0f16 1e202b 353946 5b6172 959db0'),
+    wood: ramp('351b0c 5e3415 8a5325 b57b3f'),
+    navy: ramp('0a1026 131d42 1f2f63 304887 4c69ae'),
+    black: ramp('08080e 12121b 1e1f2c 2f3143 484b62'),
+    gray: ramp('23242e 3b3d4a 585b6b 7c8091 a6aab8'),
+    green: ramp('0c1f12 18381f 28582f 3f7f43 6cab62'),
+    olive: ramp('1a200c 303b16 4c5c22 6f8436 9db257'),
+    plum: ramp('1c1030 33204f 503577 7550a4'),
+    orange: ramp('5a1f08 9a3b0e d9651a ff9d3b ffd08a'),
+    potion: ramp('6e0a24 b3123a ee2f55 ff7f8f ffe0e0'),
+    glass: ramp('101424 1c2440 31406a 6d86b8 c9dcf5'),
+    rust: ramp('2a130c 4a2213 74391c 9c5629 c07d45'),
+    teal: ramp('0c2a30 154750 227078 3d9d9c 7accc0'),
+    cream: ramp('4b4336 7a6d55 a99a78 d1c49c ece3c4'),
+    burnt: ramp('0b0a0d 17151a 26232a 3a343a 57494a'),
+    concrete: ramp('34333f 53525f 777684 9c9ba6 c2c1c8'),
+  };
+  const DARK = pack('0a0912');
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+  const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+  const step = (colors, level) => colors[clamp(Math.floor(level * colors.length), 0, colors.length - 1)];
+  const shade = (colors, level, x, y) => step(colors, level + (bayer(x, y) - 0.5) / colors.length * 0.9);
+
+  function sheet(w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    return canvas;
+  }
+
+  /* ---------- Models: x is forward, y to the right hand side, z up ---------- */
+
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+  const times = (a, b) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+
+  const ball = (p, r, c, tex) => ({ kind: 'ball', p, r, R: Math.max(...r), c, tex });
+  const tube = (a, b, r, c, tex) => ({ kind: 'tube', a, b, r, p: a.map((v, i) => (v + b[i]) / 2), R: Math.hypot(...a.map((v, i) => v - b[i])) / 2 + r, c, tex });
+  // A block with flat sides. planes: [nx, ny, nz, distance from the middle]
+  const block = (p, R, planes, c, tex) => ({ kind: 'block', p, R, planes: planes.map(([x, y, z, d]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, d / l]; }), c, tex });
+  const box = (p, [x, y, z], c, tex) => block(p, Math.hypot(x, y, z), [[1, 0, 0, x], [-1, 0, 0, x], [0, 1, 0, y], [0, -1, 0, y], [0, 0, 1, z], [0, 0, -1, z]], c, tex);
+  const drum = (p, r, h, c, tex, along = 2) => {
+    const planes = [];
+    for (let i = 0; i < 14; i++) { const n = [0, 0, 0]; n[(along + 1) % 3] = Math.cos(i / 14 * TAU); n[(along + 2) % 3] = Math.sin(i / 14 * TAU); planes.push([...n, r]); }
+    for (const s of [1, -1]) { const n = [0, 0, 0]; n[along] = s; planes.push([...n, h]); }
+    return block(p, Math.hypot(r, h) * 1.05, planes, c, tex);
+  };
+
+  function meet(part, o, d) {
+    if (part.kind === 'ball') {
+      const [rx, ry, rz] = part.r;
+      const ox = (o[0] - part.p[0]) / rx; const oy = (o[1] - part.p[1]) / ry; const oz = (o[2] - part.p[2]) / rz;
+      const dx = d[0] / rx; const dy = d[1] / ry; const dz = d[2] / rz;
+      const a = dx * dx + dy * dy + dz * dz; const b = ox * dx + oy * dy + oz * dz; const c = ox * ox + oy * oy + oz * oz - 1;
+      const h = b * b - a * c;
+      if (h < 0) return null;
+      const t = (-b - Math.sqrt(h)) / a;
+      return [t, unit([(ox + dx * t) / rx, (oy + dy * t) / ry, (oz + dz * t) / rz])];
+    }
+    if (part.kind === 'tube') {
+      const ba = part.b.map((v, i) => v - part.a[i]); const oa = o.map((v, i) => v - part.a[i]);
+      const baba = dot(ba, ba); const bard = dot(ba, d); const baoa = dot(ba, oa); const rdoa = dot(d, oa);
+      const a = baba - bard * bard; const b = baba * rdoa - baoa * bard; const c = baba * dot(oa, oa) - baoa * baoa - part.r * part.r * baba;
+      let best = null;
+      const h = b * b - a * c;
+      if (a > 1e-6 && h >= 0) { const t = (-b - Math.sqrt(h)) / a; const y = baoa + t * bard; if (y > 0 && y < baba) best = [t, y / baba]; }
+      if (!best) {
+        for (const end of [0, 1]) {
+          const oc = end ? o.map((v, i) => v - part.b[i]) : oa;
+          const e = dot(d, oc); const k = e * e - dot(oc, oc) + part.r * part.r;
+          if (k >= 0 && (!best || -e - Math.sqrt(k) < best[0])) best = [-e - Math.sqrt(k), end];
+        }
+      }
+      if (!best) return null;
+      const [t, y] = best;
+      return [t, unit(oa.map((v, i) => v + d[i] * t - ba[i] * y))];
+    }
+    let near = -1e9; let far = 1e9; let n = null;
+    const q = o.map((v, i) => v - part.p[i]);
+    for (const plane of part.planes) {
+      const down = dot(plane, d); const out = plane[3] - dot(plane, q);
+      if (Math.abs(down) < 1e-9) { if (out < 0) return null; continue; }
+      const t = out / down;
+      if (down < 0) { if (t > near) { near = t; n = plane; } } else if (t < far) far = t;
+    }
+    return n && near < far ? [near, n] : null;
+  }
+
+  // Renders a model into a picture. ox, oy is the place of the model's origin in it.
+  function render(parts, { w, h, ox, oy, yaw = 0, fall = 0, lean = 0, scale = 1, tilt = TILT, dither = false, lift = 0 }) {
+    const [cy, sy, cf, sf, cl, sl] = [Math.cos(yaw), Math.sin(yaw), Math.cos(fall), Math.sin(fall), Math.cos(lean), Math.sin(lean)];
+    const G = times(times([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]], [[cf, 0, -sf], [0, 1, 0], [sf, 0, cf]]), [[1, 0, 0], [0, cl, -sl], [0, sl, cl]]);
+    const back = (v) => [0, 1, 2].map((j) => G[0][j] * v[0] + G[1][j] * v[1] + G[2][j] * v[2]);
+    const s = Math.sin(tilt); const c = Math.cos(tilt);
+    const d = back([0, -c, -s]);
+    const light = back(unit([-0.55, 0.45, 0.85]));
+    const data = new Uint32Array(w * h); const depth = new Float32Array(w * h).fill(1e9);
+    for (const part of parts) {
+      const at = G.map((row) => dot(row, part.p));
+      const px = ox + at[0] * scale; const py = oy + (at[1] * s - (at[2] + lift) * c) * scale; const R = part.R * scale + 1;
+      for (let y = Math.max(0, Math.floor(py - R)); y < Math.min(h, py + R); y++) {
+        for (let x = Math.max(0, Math.floor(px - R)); x < Math.min(w, px + R); x++) {
+          const sx = (x + 0.5 - ox) / scale; const v = (y + 0.5 - oy) / scale;
+          const o = back([sx, v * s, -v * c - lift]);
+          const hit = meet(part, o, d);
+          const i = y * w + x;
+          if (!hit || hit[0] >= depth[i]) continue;
+          const [t, n] = hit;
+          let colors = part.c; let level = 0.3 + 0.62 * Math.max(0, dot(n, light));
+          if (part.tex) {
+            const look = part.tex([o[0] + d[0] * t - part.p[0], o[1] + d[1] * t - part.p[1], o[2] + d[2] * t - part.p[2]], n, level);
+            if (look === null) continue;
+            if (look !== undefined) { if (Array.isArray(look)) { [colors, level] = [look[0], level + (look[1] || 0)]; } }
+          }
+          depth[i] = t;
+          data[i] = dither ? shade(colors, level, x, y) : step(colors, level);
+        }
+      }
+    }
+    // A dark line around, and a darker edge where one part stands in front of another
+    const image = new ImageData(w, h); const out = new Uint32Array(image.data.buffer);
+    const gap = 3.2;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const sides = [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i];
+        if (!data[i]) { if (sides.some((j) => data[j])) out[i] = DARK; continue; }
+        out[i] = data[i];
+        if (sides.some((j) => data[j] && depth[j] < depth[i] - gap)) {
+          const v = data[i];
+          out[i] = (255 << 24 | (v >>> 16 & 255) * 0.6 << 16 | (v >>> 8 & 255) * 0.6 << 8 | (v & 255) * 0.6) >>> 0;
+        }
+      }
+    }
+    const canvas = sheet(w, h);
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  /* ---------- People ---------- */
+
+  const flat = (colors, level = 0) => [colors, level];
+
+  // Red shiny puffer vest, white tee, brown cargo pants, red sneakers
+  function redVest(parts) {
+    [[12.4, 5.6], [14.7, 6], [17, 6.1], [19.2, 5.7]].forEach(([z, side], i) => parts.push(ball([0, 0, z], [side * 0.77, side, 2], C.puffer, (q, n, level) => {
+      if (n[0] > 0.6 && Math.abs(q[1]) < 0.35) return flat(C.puffer, -0.4);
+      // The shine runs along every fold
+      if (level > 0.74 && q[2] > 0.9 && noise(q[1] * 0.9 + 9, i * 3) > 0.5) return flat(C.puffer, 0.16);
+      return flat(C.puffer, q[2] < -0.7 ? -0.3 : -0.17);
+    })));
+    parts.push(ball([-0.2, 0, 21.4], [3.5, 3.9, 1.7], C.puffer, (q) => flat(C.puffer, q[2] < -0.6 ? -0.3 : -0.15)));
+    parts.push(ball([0, 0, 16], [4, 5.3, 5], C.puffer, () => flat(C.puffer, -0.4)));
+    parts.push(box([0, 0, 11], [3.4, 4.5, 1], C.black));
+  }
+  // Light blue denim vest with a raised collar, silver buttons and chest pockets
+  function denimVest(parts) {
+    const cloth = (q, n) => {
+      const front = n[0] > 0.25; const z = q[2]; const side = Math.abs(q[1]);
+      if (front && side < 0.32) return flat(C.denim, -0.3);
+      if (front && q[1] > 0.35 && q[1] < 1.05 && Math.abs(((z + 9) % 2.6) - 1.3) < 0.42) return flat(C.white, 0.2);
+      if (front && side > 1.5 && side < 4.2 && z > 0 && z < 3.3) {
+        if (side < 1.8 || side > 3.9 || z < 0.3 || Math.abs(z - (2.3 - (1.3 - Math.abs(side - 2.85)) * 0.5)) < 0.22) return flat(C.denim, -0.32);
+        if (Math.abs(side - 2.85) < 0.4 && Math.abs(z - 1.35) < 0.4) return flat(C.white, 0.2);
+      }
+      if (front && side > 1.2 && z < -0.4 && Math.abs(side - 2.6 - z * 0.1) < 0.2) return flat(C.denim, -0.25);
+      if (!front && Math.abs(z - 2.6) < 0.25) return flat(C.denim, -0.25);
+      return flat(C.denim, (noise(q[1] * 2 + 40, z * 2) - 0.5) * 0.12 + 0.05);
+    };
+    parts.push(ball([0, 0, 16.2], [4, 5.5, 6.2], C.denim, cloth), ball([0, 0, 13], [3.9, 5.1, 3.2], C.denim, (q, n) => cloth([q[0], q[1], q[2] - 3.2], n)));
+    // Collar, open at the front
+    for (const s of [-1, 1]) parts.push(tube([2.7, s * 1.9, 20.4], [1.5, s * 3.5, 22.8], 0.95, C.denim), tube([1.5, s * 3.5, 22.8], [-2.4, s * 2.4, 22.8], 0.95, C.denim), tube([1.8, s * 3.1, 21], [-2.4, s * 2, 21], 1.1, C.denim));
+    parts.push(tube([-2.4, -2.4, 22.6], [-2.4, 2.4, 22.6], 0.95, C.denim));
+  }
+
+  const OUTFITS = [
+    { id: 'puffer', name: 'RED PUFFER', color: '#f0505a', vest: redVest, pants: C.cargo, cargo: true, shoes: C.kicks, sole: true, skin: C.skin, sleeve: C.tee, dreads: true, watch: true },
+    { id: 'denim', name: 'BLUE DENIM', color: '#67b6ea', vest: denimVest, pants: C.jeans, shoes: C.white, skin: C.skin, sleeve: C.tee, trim: true, dreads: true, shades: true, ink: true },
+  ];
+  const SNITCHES = [
+    { skin: C.skin, top: C.gray, hood: C.gray, pants: C.black, shoes: C.white, long: true },
+    { skin: C.skin2, top: C.tee, rag: C.black, pants: C.jeans, shoes: C.gray, chain: true },
+    { skin: C.skin3, top: C.black, beanie: C.orange, pants: C.gray, shoes: C.white, long: true },
+    { skin: C.skin2, top: C.plum, hood: C.plum, pants: C.jeans, shoes: C.black, long: true },
+    { skin: C.skin, top: C.olive, cap: C.olive, pants: C.cargo, shoes: C.orange, long: true, chain: true },
+    { skin: C.skin3, top: C.tee, cap: C.teal, pants: C.jeans, shoes: C.white },
+  ];
+  const POLICE = [C.skin3, C.skin2, C.skin].map((skin) => ({ skin, top: C.navy, pants: C.black, shoes: C.black, police: true }));
+
+  /*
+    pose.walk: 0 to 1, one round of steps. pose.hold: a weapon in the hands. pose.punch: 0 to 1, how far the fist is.
+    pose.slack: arms hang and the head is down.
+  */
+  function person(look, { walk = null, hold = null, punch = 0, slack = 0, fine = false } = {}) {
+    const parts = [];
+    const swing = walk === null ? 0 : Math.sin(walk * TAU);
+    const bob = walk === null ? 0 : Math.abs(Math.cos(walk * TAU)) * 0.7;
+    const legWidth = look.cargo ? 2.55 : 2.35;
+    for (const s of [-1, 1]) {
+      const go = swing * s * 4.2; const up = walk === null ? 0 : Math.max(0, Math.cos(walk * TAU) * s) * 2.2;
+      const hip = [0, s * 2.4, 11.2]; const knee = [go * 0.55 + 0.7, s * (walk === null ? 3 : 2.7), 6.4 + up * 0.6]; const foot = [go, s * (walk === null ? 3.5 : 2.8), 2 + up];
+      const cloth = look.cargo ? (q, n) => {
+        if (n[1] * s > 0.45 && q[2] > -2.2 && q[2] < 1.6) return flat(C.cargo, Math.abs(q[2] - 0.9) < 0.35 || q[2] < -1.8 ? -0.25 : 0.08);
+        return flat(C.cargo, (noise(q[1] * 1.5 + 20, q[2] * 1.2) - 0.5) * 0.14);
+      } : undefined;
+      parts.push(tube(hip, knee, legWidth, look.pants), tube(knee, foot, legWidth * 0.92, look.pants, cloth));
+      parts.push(ball([foot[0] + 1.2, foot[1], 1.3 + up], [3.3, 1.9, 1.6], look.shoes, look.sole ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[0] > 1.6 ? flat(C.black, 0.1) : undefined) : undefined));
+    }
+    const top = parts.length;
+    if (look.vest) look.vest(parts);
+    else {
+      const cloth = look.police ? (q, n) => {
+        if (n[0] > 0.3 && Math.abs(q[1] - -2.4) < 0.8 && Math.abs(q[2] - 2) < 0.9) return flat(C.gold, 0.2);
+        if (n[0] > 0.3 && Math.abs(q[1]) < 0.4) return flat(C.black, 0.2);
+        return undefined;
+      } : (q) => flat(look.top, (noise(q[1] + 30, q[2]) - 0.5) * 0.12);
+      parts.push(ball([0, 0, 16], [3.7, 5.2, 6.2], look.top, cloth), ball([0, 0, 12.6], [3.6, 4.8, 3], look.top));
+      if (look.police) {
+        parts.push(box([0, 0, 11.2], [3.7, 4.7, 0.9], C.black, (q, n) => (n[0] > 0.5 && Math.abs(q[1]) < 0.8 ? flat(C.gold) : undefined)));
+        parts.push(box([0, 5, 9.8], [1.4, 0.8, 1.8], C.black));
+      }
+      if (look.chain) parts.push(...[-1, 1].map((s) => tube([2.6, s * 2.2, 20], [3.9, 0, 16.6], 0.5, C.gold)), ball([4, 0, 16.2], [0.7, 1, 1], C.gold));
+    }
+
+    // Arms
+    const sleeve = look.sleeve || look.top;
+    const inked = look.ink ? (q) => (noise(q[0] * 1.7 + 3, q[2] * 1.7 + q[1] * 2) > 0.62 ? flat(look.skin, -0.22) : undefined) : undefined;
+    for (const s of [-1, 1]) {
+      const shoulder = [0, s * 5.6, 19.4];
+      let hand = [2 - swing * s * 3.6, s * 7.4, 10.6]; let elbow = [-0.6 - swing * s * 1.6, s * 7.4, 14.6];
+      if (hold === 'glock') { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (hold === 'grenade') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
+        hand = s > 0 ? [4.6, 3.6, 15.4] : [10.4, 1.4, 16.2]; elbow = s > 0 ? [0, 7.4, 15] : [4.6, -4.6, 15.2];
+      }
+      if (slack && !punch) { hand = [4.6 + swing * s * 2, s * 5.6, 10.2]; elbow = [2, s * 6.6, 14.6]; }
+      if (punch && s > 0) { hand = [mix(3, 11, punch), mix(5, 0.8, punch), 18]; elbow = [mix(-1, 5.4, punch), mix(7.6, 4, punch), 17]; }
+      if (punch && s < 0) { hand = [4.6, -3.6, 17.6]; elbow = [1.4, -6.8, 15.4]; }
+      const cuff = shoulder.map((v, i) => mix(v, elbow[i], 0.72));
+      if (look.long || look.police) parts.push(tube(shoulder, elbow, 2, sleeve), tube(elbow, hand, 1.7, sleeve));
+      else {
+        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
+        parts.push(tube(cuff, elbow, 1.6, look.skin, inked), tube(elbow, hand, 1.45, look.skin, inked));
+      }
+      parts.push(ball(hand, [1.7, 1.6, 1.7], look.skin));
+      if (look.watch && s < 0) parts.push(ball(hand.map((v, i) => mix(v, elbow[i], 0.32)), [1.9, 1.9, 1], C.gold));
+      if (hold && s > 0) parts.push(...weapon(hold, hand));
+    }
+
+    // Head
+    const nodding = slack * 1.6;
+    const head = [0.4 + nodding, 0, 26.3 - nodding * 0.7];
+    const at = (x, y, z) => [head[0] + x, head[1] + y, head[2] + z];
+    parts.push(tube([0, 0, 20.5], at(-0.4, 0, -2), 1.9, look.skin));
+    parts.push(ball(head, [4, 3.8, 4.6], look.skin, (q, n) => {
+      if (q[0] < 1.4) return undefined;
+      const side = Math.abs(q[1]); const z = q[2];
+      if (!look.shades && side > 0.75 && side < 2.35 && z > -0.1 && z < (fine ? 0.75 : 1)) {
+        if (slack) return flat(z > 0.45 ? look.skin : C.potion, z > 0.45 ? -0.25 : 0);
+        return fine && z > 0.5 ? flat(C.hair, -0.3) : side > 1.2 && side < 1.9 ? flat(C.hair, -0.3) : flat(C.white, 0.2);
+      }
+      if (fine && side > 0.7 && side < 2.6 && z > 1.3 && z < 1.75) return flat(C.hair);
+      if (side < (fine ? 1.35 : 1.2) && z < -2 && z > -2.75) return flat(look.skin, fine && z < -2.35 ? 0.2 : -0.3);
+      if (fine && side < 1 && z < -3.4) return flat(C.hair, 0.2);
+      return undefined;
+    }));
+    parts.push(ball(at(3.9, 0, -0.7), [0.8, 0.9, 0.9], look.skin));
+    for (const s of [-1, 1]) parts.push(ball(at(-0.3, s * 3.8, -0.4), [0.9, 0.6, 1.2], look.skin));
+    if (look.dreads) {
+      parts.push(ball(at(-0.7, 0, 2), [4.2, 4.3, 3.2], C.hair, (q) => (noise(q[0] * 1.2 + 50, q[1] * 1.2) > 0.6 ? flat(C.hair, 0.2) : undefined)));
+      // Every lock has its own length and shade and a dark edge, so that they do not melt into one shape.
+      for (const [ring, count] of [[0, 13], [1, 10]]) {
+        for (let i = 0; i < count; i++) {
+          const c = chance(i * 3 + ring * 50 + 4); const a = (i + ring * 0.5 + (c - 0.5) * 0.4) / count * TAU;
+          const out = [Math.cos(a), Math.sin(a)];
+          const face = clamp((out[0] - 0.5) / 0.4);                // short in front, so that the face can be seen
+          const wide = ring ? 3.9 + c * 0.8 : 5.2 + c * 1.7; const low = mix(-5.4 + c * 3 + ring * 1.2, 1.1 + c * 1.5, face);
+          const mid = at(out[0] * (wide * 0.94) - 0.5, out[1] * (wide * 0.98), mix(3.4, low, 0.42));
+          const color = (q, n) => flat(C.hair, (i % 3 === 0 ? 0.26 : i % 3 === 1 ? 0.08 : -0.04) - (n[0] * out[0] + n[1] * out[1] < 0.5 && n[2] < 0.7 ? 0.42 : 0));
+          parts.push(tube(at(out[0] * 2 - 0.5, out[1] * 2.2, 4.4 - ring * 0.4), mid, 1.1, C.hair, color));
+          parts.push(tube(mid, at(out[0] * wide * (1.04 + c * 0.1) - 0.5, out[1] * wide * (1.06 + c * 0.1), low), 0.95, C.hair, color));
+        }
+      }
+    }
+    if (look.shades) {
+      for (const s of [-1, 1]) {
+        parts.push(ball(at(3.5, s * 1.85, 0.2), [0.9, 1.75, 1.5], C.lens, (q) => (Math.hypot(q[1] / 1.75, (q[2] + (q[2] > 0 ? 0 : 0.1)) / 1.5) > 0.7 ? flat(C.white, 0.3) : flat(C.lens, q[2] > 0.2 ? 0.05 : -0.15))));
+        parts.push(tube(at(3, s * 3.3, 0.6), at(-0.6, s * 4.1, 0.4), 0.42, C.white));
+      }
+      parts.push(tube(at(4.1, -0.9, 0.95), at(4.1, 0.9, 0.95), 0.36, C.white));
+    }
+    if (look.hood) parts.push(ball(at(-1.1, 0, 0.5), [4.6, 4.9, 5.7], look.hood, (q, n) => (n[0] > 0.62 && q[2] < 3.4 ? null : undefined)), ball([-0.6, 0, 21.2], [4, 4.6, 1.8], look.hood));
+    else if (!look.dreads && !look.police) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair));
+    if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
+    if (look.beanie) parts.push(ball(at(-0.4, 0, 2), [4.6, 4.4, 4], look.beanie, (q) => (q[2] < -0.4 ? null : q[2] < 1 ? flat(look.beanie, -0.2) : undefined)));
+    if (look.cap) parts.push(ball(at(-0.3, 0, 1.8), [4.5, 4.4, 3.6], look.cap, (q) => (q[2] < -0.2 ? null : undefined)), ball(at(4.6, 0, 1.8), [2.6, 3.2, 0.6], look.cap));
+    if (look.police) {
+      parts.push(drum(at(0, 0, 2.6), 4.4, 1, C.white, (q) => (Math.floor((Math.atan2(q[1], q[0]) + 4) * 3.4) % 2 ? flat(C.white, 0.1) : flat(C.black))));
+      parts.push(ball(at(-0.2, 0, 4.2), [5.6, 5.6, 1.5], C.navy), ball(at(4, 0, 1.9), [2, 3.2, 0.6], C.black), ball(at(4.4, 0, 3.7), [0.7, 0.9, 0.9], C.gold));
+    }
+    for (let i = top; i < parts.length; i++) {
+      const part = parts[i];
+      for (const key of ['p', 'a', 'b']) if (part[key]) part[key] = [part[key][0] + slack * Math.max(0, part[key][2] - 14) * 0.14, part[key][1], part[key][2] + bob];
+    }
+    return parts;
+  }
+
+  // The weapon with its grip in the hand
+  function weapon(kind, [x, y, z]) {
+    const at = (a, b, c) => [x + a, y + b, z + c];
+    if (kind === 'glock') return [box(at(2.2, 0, 1.5), [3.4, 0.75, 1], C.steel), box(at(0, 0, 0), [0.9, 0.7, 1.7], C.steel)];
+    if (kind === 'smg') return [box(at(3, 0, 1.6), [4.6, 0.95, 1.4], C.steel), box(at(3.2, 0, -1.2), [0.8, 0.7, 2.6], C.black), box(at(8.4, 0, 1.8), [1.6, 0.5, 0.5], C.steel), box(at(-3, 0, 1.4), [2, 0.5, 0.9], C.black)];
+    if (kind === 'shotgun') return [tube(at(1, 0, 1.6), at(14, 0, 1.9), 0.85, C.steel), box(at(6.4, 0, 0.7), [2.4, 1.1, 1], C.wood), box(at(-2.6, 0, 0.8), [3, 0.8, 1.3], C.wood), box(at(1.4, 0, 1.4), [1.8, 0.9, 1.2], C.steel)];
+    return [ball(at(0, 0, 2.2), [2.1, 2.1, 2.5], C.olive, (q) => (Math.abs(q[2] % 1.5) < 0.3 ? flat(C.olive, -0.25) : undefined)), box(at(0, 0, 5), [0.8, 0.8, 0.7], C.steel), tube(at(1, 0, 5), at(2.4, 0, 2.6), 0.5, C.steel)];
+  }
+
+  /* ---------- Pictures of people, made when they are needed for the first time ---------- */
+
+  const pictures = new Map();
+  function once(key, make) {
+    let picture = pictures.get(key);
+    if (!picture) { picture = make(); pictures.set(key, picture); }
+    return picture;
+  }
+  const STEPS = 6;
+  const FRAME = { w: 56, h: 52, ox: 28, oy: 42 };
+  const LYING = { w: 88, h: 72, ox: 44, oy: 44 };
+  const side = (angle, count) => ((Math.round(angle / TAU * count) % count) + count) % count;
+
+  function heroPicture(outfit, angle, foot, hold) {
+    const a = side(angle, 16);
+    return once(`hero${outfit}/${a}/${foot}/${hold}`, () => render(person(OUTFITS[outfit], { walk: foot < 0 ? null : foot / STEPS, hold }), { ...FRAME, yaw: a / 16 * TAU }));
+  }
+  const looks = (kind, who) => (kind === 'police' ? POLICE : SNITCHES)[who];
+  function oppPicture(kind, who, angle, foot, punch) {
+    const a = side(angle, 8);
+    return once(`${kind}${who}/${a}/${punch ? `p${punch}` : foot}`, () => {
+      const slack = kind === 'snitch' ? 1 : 0;
+      // The snitches stagger from side to side
+      const lean = slack && !punch ? Math.sin(foot / STEPS * TAU) * 0.13 : 0;
+      return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack }), { ...FRAME, yaw: a / 8 * TAU, lean });
+    });
+  }
+  function fallenPicture(key, look, angle, far) {
+    const a = side(angle, 8);
+    return once(`${key}/down${a}/${far}`, () => render(person(look), { ...LYING, yaw: a / 8 * TAU, fall: far ? 1.5 : 0.75, lift: far ? 3 : 0 }));
+  }
+
+  /* ---------- Things on the street ---------- */
+
+  // A wreck. Its front is on the +x side.
+  function wreck(paint, { burnt = false, flatTires = false, seed = 1 } = {}) {
+    const parts = [];
+    const rusty = (q, level = 0) => {
+      const r = smooth(q[0] * 0.16 + seed * 9, q[2] * 0.3 + q[1] * 0.14 + 40);
+      return r > (burnt ? 0.58 : 0.7) ? flat(C.rust, level + (r > 0.76 ? -0.34 : -0.2)) : flat(paint, level);
+    };
+    const low = (q, n) => {
+      const x = q[0]; const z = q[2];
+      if (Math.abs(n[1]) > 0.7) {
+        if (Math.hypot(Math.abs(x) - 22, z + 6) < 6.8) return flat(C.black, -0.3);
+        if ([-12, 2, 14].some((at) => Math.abs(x - at) < 0.5) && z > -4) return flat(paint, -0.35);
+        if (Math.abs(z - 2.4) < 0.45) return flat(paint, -0.18);
+        if (z > 2.9 && z < 3.8 && (Math.abs(x + 9) < 1.6 || Math.abs(x - 5) < 1.6)) return flat(C.steel, 0.3);
+      }
+      if (Math.abs(n[0]) > 0.7) {
+        if (Math.abs(q[1]) > 8.4 && z > 0 && z < 3.6) return flat(burnt ? C.black : n[0] > 0 ? C.white : C.potion, 0.1);
+        if (Math.abs(q[1]) < 7 && z > -1 && z < 3) return flat(C.black, z % 1.4 > 0.6 ? 0.1 : -0.1);
+        if (z < -2) return flat(C.steel, 0.2);
+      }
+      if (n[2] > 0.8 && x > 15 && Math.abs(Math.abs(q[1]) - 9) < 0.5) return flat(paint, -0.25);
+      return rusty(q);
+    };
+    // Body: hood, trunk and slightly narrower top edge
+    parts.push(block([0, 0, 9.6], 40, [[1, 0, 0.12, 36], [-1, 0, 0.12, 36], [0, 1, 0.12, 14.4], [0, -1, 0.12, 14.4], [0, 0, 1, 5.6], [0, 0, -1, 6.4], [1, 0, 1.6, 40.5], [-1, 0, 1.8, 41.5]], paint, low));
+    // Cabin with the windows
+    parts.push(block([-3, 0, 18.4], 26, [[1, 0, 1.05, 18], [-1, 0, 0.75, 17], [0, 1, 0.4, 12.2], [0, -1, 0.4, 12.2], [0, 0, 1, 5], [0, 0, -1, 4.6]], paint, (q, n) => {
+      const pane = burnt ? C.black : C.glass;
+      if (n[2] > 0.95) return rusty(q, -0.02);
+      if (Math.abs(n[1]) > 0.6) {
+        if (q[2] > 3.6 || q[2] < -2.9 || Math.abs(q[0] - 1) < 0.9 || q[0] > 15 - (q[2] + 4) * 1.05 || q[0] < -14.6 + (q[2] + 4) * 0.7) return rusty(q);
+        return noise(q[0] * 0.3 + seed, 7) > 0.55 ? flat(C.black, -0.25) : flat(pane, (q[0] + q[2] * 1.4 + 60) % 9 < 2 ? 0.3 : -0.12);
+      }
+      if (q[2] > 3.8 || Math.abs(q[1]) > 11.4 - (q[2] + 4) * 0.4) return rusty(q);
+      // Broken windshield
+      const a = Math.atan2(q[2], q[1] - 3); const r = Math.hypot(q[2] * 1.3, q[1] - 3);
+      if (r < 2) return flat(C.black, -0.3);
+      return !burnt && (Math.abs(((a + 9) * 2.2) % 1 - 0.5) > 0.42 || Math.abs(r - 5) < 0.35) && r < 9 ? flat(C.white, 0.05) : flat(pane, -0.05);
+    }));
+    [[22, 14], [22, -14], [-22, 14], [-22, -14]].forEach(([x, y], i) => {
+      if ((i + seed) % 4 === 0 || burnt) parts.push(box([x, y * 0.86, 2], [4, 2.4, 2.4], C.concrete));    // stands on a brick
+      else parts.push(drum([x, y * 0.9, flatTires ? 4 : 4.8], flatTires ? 4.6 : 5.2, 1.9, C.black, (q, n) => (Math.abs(n[1]) > 0.7 && Math.hypot(q[0], q[2]) < 2.8 ? flat(C.gray, 0.1) : undefined), 1));
+    });
+    return parts;
+  }
+
+  const MODELS = {
+    dumpster: () => [
+      block([0, 0, 9.5], 28, [[1, 0, -0.1, 21], [-1, 0, -0.1, 21], [0, 1, -0.12, 12], [0, -1, -0.12, 12], [0, 0, 1, 7.5], [0, 0, -1, 7.5]], C.green, (q, n) => {
+        if (Math.abs(n[1]) > 0.7 && (Math.abs((q[0] + 40) % 10 - 5) < 0.7 || Math.abs(q[2] - 5.4) < 0.7)) return flat(C.green, -0.22);
+        return smooth(q[0] * 0.2 + 7, q[2] * 0.3) > 0.7 ? flat(C.rust) : undefined;
+      }),
+      block([-9.8, 0, 18.4], 18, [[1, 0, 0, 10], [-1, 0, 0, 10], [0, 1, 0, 12.6], [0, -1, 0, 12.6], [0, 0.16, 1, 1.3], [0, 0, -1, 1]], C.black),
+      ball([9.6, 1, 16.6], [6.4, 6, 4.4], C.black), ball([14.4, -4, 17], [4.4, 5, 3.6], C.gray), ball([4.4, 6, 17], [3.4, 4, 3], C.cream),
+      ...[-16, 16].map((x) => box([x, 8, 1], [1.6, 1.6, 1.4], C.black)),
+    ],
+    can: () => [drum([0, 0, 7.4], 5.4, 7, C.gray, (q, n) => (Math.abs(n[2]) < 0.5 && Math.floor((Math.atan2(q[1], q[0]) + 4) * 4) % 2 ? flat(C.gray, -0.14) : undefined)), drum([0, 0, 15], 6, 0.9, C.gray), ball([0, 0, 16.2], [1.6, 1.6, 0.9], C.steel)],
+    canopen: () => [drum([0, 0, 7.4], 5.4, 7, C.gray, (q, n) => (Math.abs(n[2]) < 0.5 && Math.floor((Math.atan2(q[1], q[0]) + 4) * 4) % 2 ? flat(C.gray, -0.14) : undefined)), ball([0, 0, 14], [4.8, 4.8, 3.6], C.black), ball([2, 2, 15.6], [2.2, 2, 1.8], C.cream), drum([9.4, 3, 1], 5.6, 0.7, C.gray)],
+    bags: () => [ball([-6, 0, 4.4], [6, 5.4, 5], C.black), ball([4, -2, 5], [6.4, 5.4, 5.8], C.black), ball([1, 5, 3.4], [5, 4.4, 4], C.gray), tube([4, -2, 10], [5, -2, 12.4], 0.9, C.black), tube([-6, 0, 9], [-7, 0, 11], 0.8, C.black)],
+    barrel: () => [drum([0, 0, 8.6], 6, 8.2, C.rust, (q, n) => {
+      if (n[2] > 0.9) return Math.hypot(q[0], q[1]) < 5 ? flat(C.orange, 0.3) : flat(C.rust, -0.2);
+      if (Math.abs(Math.abs(q[2]) - 3) < 0.6) return flat(C.rust, -0.2);
+      return noise(q[0] * 0.5 + 4, q[2] * 0.5) > 0.86 ? flat(C.orange, 0.2) : undefined;
+    })],
+    hydrant: () => [drum([0, 0, 4.6], 2.6, 4.6, C.puffer), ball([0, 0, 9.4], [2.9, 2.9, 2.2], C.puffer), tube([0, -3.8, 6.4], [0, 3.8, 6.4], 1.2, C.puffer), tube([0, 0, 6.4], [3.6, 0, 6.4], 1.4, C.gold), drum([0, 0, 0.6], 3.6, 0.6, C.puffer)],
+    barrier: () => [block([0, 0, 8], 26, [[0, 1, 0.36, 5], [0, -1, 0.36, 5], [1, 0, 0, 22], [-1, 0, 0, 22], [0, 0, 1, 7], [0, 0, -1, 8]], C.concrete, (q, n) => {
+      if (Math.abs(n[1]) > 0.6 && q[2] > -1 && q[2] < 4 && Math.floor((q[0] + q[2] + 60) / 5) % 2) return flat(C.orange, 0.05);
+      return smooth(q[0] * 0.25, q[2] * 0.4 + 9) > 0.72 ? flat(C.concrete, -0.2) : undefined;
+    })],
+    couch: () => [box([0, 2, 5], [17, 8, 4], C.plum), box([0, -6.6, 9.5], [17, 2.6, 7.5], C.plum, (q, n) => (n[1] > 0.7 && noise(q[0] * 0.4 + 3, q[2] * 0.4) > 0.82 ? flat(C.cream) : undefined)), ...[-1, 1].map((s) => box([s * 17, 1, 7], [2.6, 9, 6], C.plum)), box([-7.4, 3, 9.6], [7, 7, 1.4], C.plum), box([7.6, 4, 9.2], [6.6, 6, 1.4], C.gray)],
+    lamp: () => [tube([0, 0, 0], [0, 0, 62], 1.1, C.steel), drum([0, 0, 2], 2.6, 2.4, C.steel), tube([0, 0, 62], [0, 10, 66], 0.9, C.steel), box([0, 13, 65.6], [1.8, 4.6, 1], C.steel), box([0, 13, 64.2], [1.3, 3.6, 0.6], C.gold, () => flat(C.gold, 0.6))],
+    hoop: () => [tube([0, 0, 0], [0, 0, 44], 1.2, C.steel), tube([0, 0, 42], [0, 7, 44], 0.9, C.steel), box([0, 8, 46], [9.5, 0.6, 7], C.white, (q) => (Math.abs(q[0]) > 8.6 || Math.abs(q[2]) > 6 || (Math.abs(Math.abs(q[0]) - 3) < 0.6 && q[2] < 1) || (Math.abs(q[2] - 1) < 0.6 && Math.abs(q[0]) < 3.4) ? flat(C.puffer, 0.1) : flat(C.white, 0.05))),
+      ...Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU; const b = (i + 1) / 10 * TAU; return tube([Math.cos(a) * 3.6, 12.6 + Math.sin(a) * 3.6, 41], [Math.cos(b) * 3.6, 12.6 + Math.sin(b) * 3.6, 41], 0.55, C.orange); }),
+      ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU; return tube([Math.cos(a) * 3.2, 12.6 + Math.sin(a) * 3.2, 40], [Math.cos(a) * 2, 12.6 + Math.sin(a) * 2, 35], 0.4, C.white); })],
+    tree: () => { const p = [tube([0, 0, 0], [1, 0, 26], 2.2, C.wood), ball([0, 0, 0.4], [4, 4, 1.4], C.wood)]; for (let i = 0; i < 11; i++) { const a = i * 2.4; const h = 18 + i * 2.6; const l = 15 - i * 0.7; const e = [Math.cos(a) * l, Math.sin(a) * l, h + 10]; p.push(tube([0.8, 0, h], e, 0.95, C.wood), tube(e.map((v, k) => (k === 2 ? v - 3 : v * 0.65)), [e[0] * 1.1 + 3, e[1], e[2] + 6], 0.6, C.wood)); } return p; },
+    potion: () => [ball([0, 0, 6], [5.4, 5.4, 5.6], C.potion, (q) => (q[2] > 2.2 ? flat(C.glass, 0.35) : q[0] < -0.6 && q[2] > 0 && noise(q[1], q[2]) > 0.5 ? flat(C.potion, 0.3) : flat(C.potion, 0.12))), drum([0, 0, 12], 2, 2, C.glass, () => flat(C.glass, 0.35)), drum([0, 0, 14.8], 2.3, 1.2, C.wood)],
+  };
+  // [model, x, y, turned by quarters, width and depth on the ground]
+  const wrecks = [
+    [C.cream, { seed: 1 }], [C.teal, { seed: 2, flatTires: true }], [C.burnt, { seed: 3, burnt: true }], [C.plum, { seed: 6, flatTires: true }], [C.gray, { seed: 5 }],
+  ];
+  const wreckAt = (i, x, y, q = 0) => ({ key: `wreck${i}`, make: () => wreck(...wrecks[i]), x, y, q, hw: 35, hd: 14, z: 60 });
+  const thing = (key, x, y, hw, hd, q = 0) => ({ key, make: MODELS[key], x, y, q, hw, hd });
+  const PROPS = [
+    // On the road and at its curbs
+    wreckAt(0, 196, 226), wreckAt(2, 478, 262, 2), wreckAt(1, 668, 318, 2), wreckAt(3, 930, 226), wreckAt(4, 330, 320),
+    thing('barrier', 792, 262, 22, 7), thing('barrier', 60, 290, 22, 7, 1), thing('barrier', 1046, 296, 22, 7),
+    thing('barrel', 560, 236, 6, 6), thing('hydrant', 420, 194, 3.4, 3.4), thing('hydrant', 850, 346, 3.4, 3.4),
+    // Sidewalks
+    thing('dumpster', 296, 168, 21, 12), thing('dumpster', 700, 166, 21, 12, 2), thing('can', 92, 176, 5.5, 5.5), thing('canopen', 452, 170, 5.5, 5.5), thing('bags', 474, 168, 10, 6), thing('can', 866, 172, 5.5, 5.5), thing('bags', 1010, 170, 10, 6),
+    thing('can', 226, 366, 5.5, 5.5), thing('couch', 560, 372, 18, 9), thing('bags', 612, 374, 10, 6), thing('canopen', 980, 366, 5.5, 5.5),
+    // Yard and parking lot
+    thing('dumpster', 520, 470, 21, 12, 1), thing('barrel', 446, 560, 6, 6), thing('couch', 82, 440, 18, 9), thing('bags', 60, 690, 10, 6),
+    thing('hoop', 260, 436, 2.4, 2.4), thing('hoop', 260, 668, 2.4, 2.4, 2),
+    wreckAt(2, 742, 500, 1), wreckAt(0, 836, 610, 3), wreckAt(3, 1000, 480, 1), wreckAt(1, 960, 664), thing('barrier', 664, 596, 22, 7, 1), thing('dumpster', 1060, 580, 21, 12, 1),
+    thing('barrel', 900, 520, 6, 6), thing('can', 640, 690, 5.5, 5.5), thing('bags', 780, 690, 10, 6),
+    thing('tree', 470, 660, 3, 3), thing('tree', 566, 590, 3, 3), thing('tree', 60, 560, 3, 3), thing('tree', 596, 440, 3, 3),
+    thing('lamp', 130, 198, 2, 2), thing('lamp', 390, 198, 2, 2), thing('lamp', 610, 198, 2, 2), thing('lamp', 880, 198, 2, 2), thing('lamp', 1070, 198, 2, 2),
+    thing('lamp', 440, 420, 2, 2), thing('lamp', 640, 510, 2, 2), thing('lamp', 1090, 450, 2, 2), thing('lamp', 120, 520, 2, 2), thing('lamp', 900, 420, 2, 2),
+  ];
+  const TALL = new Set(['lamp', 'hoop', 'tree']);
+  function propPicture(prop) {
+    return once(`${prop.key}/${prop.q}`, () => {
+      const big = prop.key.startsWith('wreck');
+      const w = big ? 96 : TALL.has(prop.key) ? 64 : 64; const h = big ? 86 : TALL.has(prop.key) ? 84 : 60;
+      const canvas = render(prop.make(), { w, h, ox: w / 2, oy: TALL.has(prop.key) ? 66 : h * 0.62, yaw: prop.q * Math.PI / 2, dither: big });
+      canvas.ox = w / 2; canvas.oy = TALL.has(prop.key) ? 66 : h * 0.62;
+      return canvas;
+    });
+  }
+
+  // What nobody can walk or shoot through, as rectangles on the ground
+  const ALLEYS = [[352, 404], [744, 796]];
+  const WALL = 152;                // the houses end here
+  const SOLID = [
+    { x: -80, y: -60, w: 80 + ALLEYS[0][0], h: 60 + WALL }, { x: ALLEYS[0][1], y: -60, w: ALLEYS[1][0] - ALLEYS[0][1], h: 60 + WALL }, { x: ALLEYS[1][1], y: -60, w: 1200 - ALLEYS[1][1], h: 60 + WALL },
+    { x: -80, y: 716, w: 80 + 296, h: 120 }, { x: 376, y: 716, w: 336, h: 120 }, { x: 792, y: 716, w: 420, h: 120 },
+    ...PROPS.map((p) => { const [w, h] = p.q % 2 ? [p.hd, p.hw] : [p.hw, p.hd]; return { x: p.x - w, y: p.y - h * SQUASH, w: w * 2, h: h * 2 * SQUASH }; }),
+  ];
+  // Where the Opps come from
+  const GATES = [
+    [-16, 220], [-16, 260], [-16, 306], [-16, 180], [-16, 360], [1136, 220], [1136, 260], [1136, 310], [1136, 180], [1136, 360],
+    [378, 40], [770, 40], [336, 776], [752, 776], [-16, 600], [-16, 480], [1136, 620], [1136, 520],
+  ];
+
+  function cross(ax, ay, bx, by, box1, grow = 0) {
+    let t0 = 0; let t1 = 1;
+    for (const [a, d, lo, hi] of [[ax, bx - ax, box1.x - grow, box1.x + box1.w + grow], [ay, by - ay, box1.y - grow, box1.y + box1.h + grow]]) {
+      if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) return -1; continue; }
+      const u = (lo - a) / d; const v = (hi - a) / d;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+      if (t0 > t1) return -1;
+    }
+    return t0;
+  }
+  // How far along the way from a to b the first obstacle is, 1 when there is none
+  function free(ax, ay, bx, by, grow = 0) {
+    let best = 1;
+    for (const s of SOLID) { const t = cross(ax, ay, bx, by, s, grow); if (t >= 0 && t < best) best = t; }
+    return best;
+  }
+  function push(who, r) {
+    for (const s of SOLID) {
+      const nx = clamp(who.x, s.x, s.x + s.w); const ny = clamp(who.y, s.y, s.y + s.h);
+      const dx = who.x - nx; const dy = who.y - ny; const d = Math.hypot(dx, dy);
+      if (d >= r) continue;
+      if (d > 0.001) { who.x = nx + dx / d * r; who.y = ny + dy / d * r; } else {
+        const out = [[who.x - s.x, -1, 0], [s.x + s.w - who.x, 1, 0], [who.y - s.y, 0, -1], [s.y + s.h - who.y, 0, 1]].sort((a, b) => a[0] - b[0])[0];
+        who.x += out[1] * (out[0] + r); who.y += out[2] * (out[0] + r);
+      }
+    }
+  }
+
+  /* ---------- The way to the player around the obstacles ---------- */
+
+  const CELL = 14;
+  const GRID = { x: -42, y: 0, w: Math.ceil((WORLD.w + 84) / CELL), h: Math.ceil((WORLD.h + 42) / CELL) };
+  const cellOf = (x, y) => clamp(Math.floor((y - GRID.y) / CELL), 0, GRID.h - 1) * GRID.w + clamp(Math.floor((x - GRID.x) / CELL), 0, GRID.w - 1);
+  const blocked = new Uint8Array(GRID.w * GRID.h);
+  for (let j = 0; j < GRID.h; j++) {
+    for (let i = 0; i < GRID.w; i++) {
+      const x = GRID.x + (i + 0.5) * CELL; const y = GRID.y + (j + 0.5) * CELL;
+      if (SOLID.some((s) => Math.hypot(x - clamp(x, s.x, s.x + s.w), y - clamp(y, s.y, s.y + s.h)) < 6)) blocked[j * GRID.w + i] = 1;
+    }
+  }
+  const way = new Float32Array(GRID.w * GRID.h);
+  const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4], [1, -1, 1.4], [-1, 1, 1.4], [-1, -1, 1.4]];
+  function findWays(x, y) {
+    way.fill(1e9);
+    const start = cellOf(x, y);
+    way[start] = 0;
+    let edge = [start];
+    while (edge.length) {
+      const next = [];
+      for (const at of edge) {
+        const i = at % GRID.w; const j = (at - i) / GRID.w;
+        for (const [dx, dy, cost] of AROUND) {
+          const u = i + dx; const v = j + dy;
+          if (u < 0 || v < 0 || u >= GRID.w || v >= GRID.h) continue;
+          const to = v * GRID.w + u;
+          if (blocked[to] || (dx && dy && (blocked[at + dx] || blocked[to - dx])) || way[to] <= way[at] + cost) continue;
+          way[to] = way[at] + cost;
+          next.push(to);
+        }
+      }
+      edge = next;
+    }
+  }
+  function wayFrom(x, y) {
+    const at = cellOf(x, y); const i = at % GRID.w; const j = (at - i) / GRID.w;
+    let best = 1e9; let to = null;
+    for (const [dx, dy] of AROUND) {
+      const u = i + dx; const v = j + dy;
+      if (u < 0 || v < 0 || u >= GRID.w || v >= GRID.h) continue;
+      const k = v * GRID.w + u;
+      if (dx && dy && (blocked[at + dx] || blocked[k - dx])) continue;
+      if (way[k] < best) { best = way[k]; to = [GRID.x + (u + 0.5) * CELL, GRID.y + (v + 0.5) * CELL]; }
+    }
+    return to;
+  }
+
+  /* ---------- Letters ---------- */
+
+  const FONT = {};
+  ('A 010 101 111 101 101|B 110 101 110 101 110|C 111 100 100 100 111|D 110 101 101 101 110|E 111 100 110 100 111|F 111 100 110 100 100|'
+  + 'G 011 100 101 101 011|H 101 101 111 101 101|I 1 1 1 1 1|J 001 001 001 101 010|K 101 101 110 101 101|L 100 100 100 100 111|M 10001 11011 10101 10001 10001|'
+  + 'N 1001 1101 1011 1001 1001|O 111 101 101 101 111|P 110 101 110 100 100|Q 1110 1010 1010 1110 0011|R 110 101 110 101 101|S 111 100 111 001 111|T 111 010 010 010 010|'
+  + 'U 101 101 101 101 111|V 101 101 101 101 010|W 10001 10001 10101 11011 10001|X 101 101 010 101 101|Y 101 101 010 010 010|Z 111 001 010 100 111|'
+  + '0 111 101 101 101 111|1 01 11 01 01 01|2 110 001 010 100 111|3 110 001 010 001 110|4 101 101 111 001 001|5 111 100 110 001 110|6 011 100 111 101 111|'
+  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0')
+    .split('|').forEach((s) => { const [sign, ...rows] = s.split(' '); FONT[sign] = rows; });
+  const wide = (text, size = 1) => [...text].reduce((w, s) => w + (FONT[s] ? FONT[s][0].length + 1 : 3) * size, -size);
+  function write(pen, text, x, y, color, size = 1, shadow = '#0a0912') {
+    x = Math.round(x); y = Math.round(y);
+    for (const [ink, off] of shadow ? [[shadow, 1], [color, 0]] : [[color, 0]]) {
+      pen.fillStyle = ink;
+      let at = x + (size > 1 ? off : 0);
+      for (const sign of text) {
+        const rows = FONT[sign];
+        if (!rows) { at += 3 * size; continue; }
+        rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '1') pen.fillRect(at + i * size, y + off + j * size, size, size); });
+        at += (rows[0].length + 1) * size;
+      }
+    }
+  }
+  const middle = (pen, text, x, y, color, size, shadow) => write(pen, text, x - wide(text, size) / 2, y, color, size, shadow);
+
+  // The fat letters of the title
+  const FAT = {
+    S: '0111110 1111111 1110000 1111110 0111111 0000111 1111111 0111110', O: '0111110 1111111 1110111 1110111 1110111 1110111 1111111 0111110', A: '0011100 0111110 1110111 1110111 1111111 1111111 1110111 1110111',
+    2: '0111110 1111111 0000111 0001110 0111100 1110000 1111111 1111111', C: '0111110 1111111 1110111 1110000 1110000 1110111 1111111 0111110', H: '1110111 1110111 1110111 1111111 1111111 1110111 1110111 1110111',
+    I: '111 111 111 111 111 111 111 111', R: '1111110 1111111 1110111 1111111 1111110 1110111 1110111 1110111', Q: '0111110 1111111 1110111 1110111 1110111 1111111 1111110 0111011',
+  };
+  function banner(text, size, colors) {
+    const letters = [...text].map((s) => (FAT[s] ? FAT[s].split(' ') : null));
+    const w = letters.reduce((sum, l) => sum + (l ? l[0].length + 1 : 4) * size, 0) + 4;
+    const image = new ImageData(w, 8 * size + 5); const data = new Uint32Array(image.data.buffer);
+    const on = new Uint8Array(w * image.height);
+    let at = 2;
+    for (const l of letters) {
+      if (l) l.forEach((row, j) => [...row].forEach((s, i) => { if (s === '1') for (let a = 0; a < size; a++) for (let b = 0; b < size; b++) on[(j * size + b + 2) * w + at + i * size + a] = 1; }));
+      at += (l ? l[0].length + 1 : 4) * size;
+    }
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (on[i]) { const t = (y - 2) / (8 * size); data[i] = !on[i - w] ? colors[colors.length - 1] : shade(colors, 0.95 - t * 0.75, x, y); } else if (on[i - 1] || on[i + 1] || on[i - w] || on[i + w] || on[i - 2 * w] || on[i - w - 1] || on[i - w + 1]) data[i] = DARK;
+      }
+    }
+    const canvas = sheet(w, image.height);
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  /* ---------- O Block ---------- */
+
+  const G = {
+    road: ramp('14131c 1c1b26 252431 302f3d 3d3b4a'), walk: ramp('2e2c3a 3f3d4c 53505f 686473 7f7a88'), curb: ramp('5b5766 7f7a88 a49eaa'),
+    grass: ramp('0f1c17 16291d 1f3823 2d4a2b 416036'), dirt: ramp('241c1a 35291f 4a3a2a 604d38'), court: ramp('1f2b3c 28384e 334763 425a7a'),
+    brick: ramp('3a2320 54332b 704639 8d5d4a a87661'), tan: ramp('463a30 655443 86715a a58e72 c0a98a'), yellow: ramp('6b5316 a98423 d8b13c'), paint: ramp('77757f a5a3aa cfcdd2'),
+    window: ramp('0e1122 171c33 232b4a'), lit: ramp('a3612a e09a45 ffcf7a fff0bd'), roof: ramp('100f17 191822 23222e 31303e'),
+  };
+  const LAMPS = PROPS.filter((p) => p.key === 'lamp').map((p) => [p.x, p.y + 14, 92]).concat(PROPS.filter((p) => p.key === 'barrel').map((p) => [p.x, p.y, 58]));
+
+  // Painted in parts, so that the page does not freeze meanwhile.
+  let street = null;
+  async function makeStreet() {
+    if (street) return;
+    const { w, h } = WORLD;
+    const image = new ImageData(w, h); const data = new Uint32Array(image.data.buffer);
+    const cracked = (x, y) => Math.abs(smooth(x * 0.03 + 5, y * 0.03) - 0.5) < 0.012 && smooth(x * 0.012, y * 0.012 + 8) > 0.45;
+    const inside = (x, y, a, b, c, d) => x >= a && x < c && y >= b && y < d;
+    let rest = performance.now();
+    for (let y = 0; y < h; y++) {
+      if (performance.now() - rest > 24) { await new Promise((done) => { setTimeout(done, 0); }); rest = performance.now(); }
+      const lamps = LAMPS.filter(([, ly, lr]) => Math.abs(y - ly) * 1.35 < lr);
+      for (let x = 0; x < w; x++) {
+        const grain = (noise(x, y) - 0.5) * 0.16; const patch = smooth(x * 0.045, y * 0.045);
+        let colors; let level;
+        const alley = ALLEYS.some(([a, b]) => x >= a && x < b);
+        if (y < WALL && !alley) { [colors, level] = house(x, y); } else if (y < WALL) {
+          colors = G.road; level = 0.35 + grain + patch * 0.2;
+          if (ALLEYS.some(([a, b]) => x < a + 5 || x >= b - 5)) level -= 0.25;
+        } else if (y < 206) {
+          colors = G.walk; level = 0.5 + grain * 0.7 + (patch - 0.5) * 0.35;
+          if (x % 34 === 0 || y === 179) level -= 0.3;
+          if (y < WALL + 5) level -= 0.25;
+          if (cracked(x, y)) level -= 0.35;
+        } else if (y < 210 || (y >= 332 && y < 336)) { colors = G.curb; level = y === 206 || y === 332 ? 0.95 : 0.4 + grain; } else if (y < 332) {
+          colors = G.road; level = 0.42 + grain + (patch - 0.5) * 0.4;
+          if (y < 214 || y > 327) level -= 0.15;
+          if (Math.abs(y - 270) < 5 && Math.abs(y - 270) > 1 && x % 1 === 0 && smooth(x * 0.2, y) > 0.24) { colors = G.yellow; level = 0.45 + grain; }
+          if ((y === 238 || y === 239 || y === 302 || y === 303) && x % 44 < 22 && smooth(x * 0.3, y) > 0.3) { colors = G.paint; level = 0.4 + grain; }
+          if (inside(x, y, 566, 214, 636, 328) && x % 14 < 8 && smooth(x * 0.35, y * 0.35) > 0.2) { colors = G.paint; level = 0.05 + smooth(x * 0.1, y * 0.1) * 0.35 + grain; }
+          if (cracked(x, y)) { colors = G.road; level = 0.05; }
+          for (const [mx, my] of [[250, 288], [872, 286]]) { const r = Math.hypot(x - mx, (y - my) * 1.5); if (r < 9) { colors = G.walk; level = r > 7.6 ? 0.1 : (x + y) % 4 < 2 ? 0.35 : 0.2; } }
+          for (const [mx, my, mr] of [[402, 244, 13], [844, 304, 16], [120, 252, 11]]) { const r = Math.hypot(x - mx, (y - my) * 1.6) + smooth(x * 0.3, y * 0.3) * 6; if (r < mr) { colors = r < mr - 4 ? G.window : G.dirt; level = 0.4 + grain; } }
+        } else if (y < 386) {
+          colors = G.walk; level = 0.52 + grain * 0.7 + (patch - 0.5) * 0.35;
+          if (x % 34 === 0 || y === 361 || y === 385) level -= 0.3;
+          if (cracked(x, y)) level -= 0.35;
+        } else if (y >= 716) {
+          const gate = (x >= 296 && x < 376) || (x >= 712 && x < 792);
+          if (gate) { colors = G.walk; level = 0.4 + grain; } else {
+            colors = G.roof; level = 0.4 + grain * 0.6; if (y < 722) { colors = G.brick; level = y < 718 ? 0.9 : 0.5; } if (y > 726 && (x % 90 > 40 && x % 90 < 62) && y < 744) { colors = G.walk; level = y < 730 ? 0.7 : (x % 3 ? 0.25 : 0.1); }
+          }
+        } else if (inside(x, y, 128, 436, 392, 680)) {
+          // Basketball court
+          colors = G.court; level = 0.55 + grain * 0.7 + (patch - 0.5) * 0.3;
+          const mid = Math.hypot(x - 260, y - 558); const key = Math.abs(x - 260);
+          const arc = (cy) => Math.hypot(x - 260, y - cy);
+          const line = x < 134 || x > 386 || y < 440 || y > 676 || Math.abs(y - 558) < 1 || Math.abs(mid - 26) < 1 || (Math.abs(key - 26) < 1 && (y < 500 || y > 616)) || (key < 26 && (Math.abs(y - 500) < 1 || Math.abs(y - 616) < 1)) || (Math.abs(arc(440) - 92) < 1) || (Math.abs(arc(676) - 92) < 1);
+          if (line && smooth(x * 0.2, y * 0.2) > 0.25) { colors = G.paint; level = 0.5 + grain; } else if (cracked(x, y)) level = 0.05;
+        } else if (x >= 684) {
+          // Parking lot
+          colors = G.road; level = 0.5 + grain + (patch - 0.5) * 0.5;
+          if (x < 687) { colors = G.curb; level = 0.5; }
+          const bay = (x - 700) % 48;
+          if (x > 700 && ((y > 424 && y < 506) || (y > 616 && y < 700)) && bay < 2 && smooth(x * 0.3, y * 0.2) > 0.3) { colors = G.paint; level = 0.35 + grain; }
+          if (cracked(x, y)) level = 0.05;
+          const oil = smooth(x * 0.05 + 30, y * 0.07 + 9); if (oil > 0.8) level -= 0.25;
+        } else {
+          // Yard: grass worn off to dirt, two concrete paths
+          const path = Math.abs(x - 420 - Math.sin(y * 0.02) * 4) < 15 || Math.abs(y - 566 - Math.sin(x * 0.03) * 3) < 0 || (x > 420 && Math.abs(y - 540) < 13);
+          if (path) { colors = G.walk; level = 0.42 + grain * 0.7 + (patch - 0.5) * 0.3; if ((x > 440 ? x : y) % 26 === 0 || cracked(x, y)) level -= 0.3; } else {
+            const worn = smooth(x * 0.028 + 3, y * 0.028 + 70);
+            colors = worn > 0.6 ? G.dirt : G.grass; level = 0.45 + grain * 1.6 + (patch - 0.5) * 0.6;
+            if (colors === G.grass && noise(x, y >> 1) > 0.93) level += 0.25;
+          }
+        }
+        // Night with yellow light under the lamps
+        let light = 0;
+        for (const [lx, ly, r] of lamps) { const dx = x - lx; const dy = (y - ly) * 1.35; if (dx > -r && dx < r) { const d = 1 - Math.hypot(dx, dy) / r; if (d > 0) light += d; } }
+        light = Math.floor(Math.min(1, light) * 5 + bayer(x, y)) / 5;
+        const c = colors.glow ? colors[0] : step(colors, clamp(level + (bayer(x, y) - 0.5) * 0.1));
+        const power = colors === G.lit ? 1 : 0.74 + light * 0.62;
+        const part = (s, warm) => Math.min(255, (c >>> s & 255) * power + (colors === G.lit ? 0 : light * warm)) << s;
+        data[y * w + x] = (255 << 24 | part(16, 0) | part(8, 13) | part(0, 26)) >>> 0;
+      }
+    }
+    const canvas = sheet(w, h);
+    const pen = canvas.getContext('2d');
+    pen.putImageData(image, 0, 0);
+    // Paint on the walls and on the road
+    write(pen, 'O BLOCK', 26, 124, '#e8e4ea', 3, '#4a1020');
+    write(pen, 'CHIRAQ', 640, 124, '#f0505a', 3, '#1a0a12');
+    write(pen, '64TH', 862, 128, '#67b6ea', 3, '#101a2c');
+    write(pen, 'NO SNITCHING', 442, 132, '#ffcf3f', 2, '#2a1a08');
+    write(pen, 'O BLOCK', 219, 548, '#8fa6c6', 3, null);
+    for (let i = 0; i < 90; i++) {
+      // Litter
+      const x = chance(i) * w; const y = 160 + chance(i + 300) * 545;
+      pen.fillStyle = ['#a5a3aa', '#c9a86a', '#7a2a34', '#3f7f43', '#8b8aa0'][i % 5];
+      pen.fillRect(Math.floor(x), Math.floor(y), 1 + i % 3, 1 + (i >> 1) % 2);
+    }
+    street = canvas;
+  }
+
+  // Front wall of the houses: color and light of one point
+  function house(x, y) {
+    const n = x < ALLEYS[0][0] ? 0 : x < ALLEYS[1][0] ? 1 : 2;
+    const from = [0, ALLEYS[0][1], ALLEYS[1][1]][n]; const to = [ALLEYS[0][0], ALLEYS[1][0], WORLD.w][n];
+    const wall = n === 1 ? G.tan : G.brick;
+    const u = x - from; const width = to - from;
+    if (y < 14) return y > 10 ? [G.curb, 0.4] : [G.roof, 0.5 + (noise(x, y) - 0.5) * 0.2];
+    if (y < 17) return [wall, 0.1];
+    let level = 0.5 + (noise(x >> 2, y >> 1) - 0.5) * 0.22;
+    if (y % 4 === 0 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0) level -= 0.16;
+    if (u < 3 || width - u < 3) level -= 0.25;
+    if (smooth(x * 0.04, y * 0.06 + 20) > 0.68) level -= 0.14;
+    // Door in the middle
+    const door = Math.abs(u - width / 2);
+    if (door < 13 && y > 112) {
+      if (y < 116) return [G.curb, 0.7];
+      if (door > 11) return [G.curb, 0.2];
+      if (door < 1) return [G.window, 0];
+      return y > 121 && y < 136 && door > 3 && door < 9 ? [G.lit, 0.35] : [G.window, 0.6];
+    }
+    const col = Math.floor((u - 8) / 32); const wx = (u - 8) % 32; const row = Math.floor((y - 24) / 34); const wy = (y - 24) % 34;
+    if (u > 8 && u < width - 26 && row >= 0 && row < 3 && wx > 5 && wx < 25 && wy > 2 && wy < 26) {
+      const id = chance(n * 100 + col * 7 + row * 31);
+      if (wx < 7 || wx > 23 || wy < 4) return [G.curb, 0.25];
+      if (wy > 23) return [G.curb, 0.75];
+      if (id > 0.86) return [G.dirt, 0.7 - (wy % 6 === 0 ? 0.4 : 0) + (noise(x >> 1, y) - 0.5) * 0.2];     // boarded up
+      if (Math.abs(wx - 15) < 1 || wy === 13) return [G.curb, 0.1];
+      if (id > 0.2 && id < 0.36 && wy > 14 && wx > 9 && wx < 21) return [G.walk, wy % 2 ? 0.7 : 0.35];        // air conditioner
+      if (id < 0.36) return id < 0.1 && Math.abs(wx - 11) < 2.5 && wy > 9 ? [G.dirt, 0.1] : [G.lit, 0.75 - wy * 0.02 + (wx < 10 || wx > 20 ? -0.25 : 0)];
+      return [G.window, (wx + wy) % 13 < 3 ? 0.9 : 0.4];
+    }
+    return [wall, level];
+  }
+
+  /* ---------- The game ---------- */
+
+  const TOUCH = () => !matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  return function start({ audio, base = '', calm = false, letters = [], onReady, onEnd }) {
+    const root = document.createElement('div');
+    root.id = 'game';
+    root.className = 'sosa';
+    root.tabIndex = -1;
+    root.setAttribute('role', 'application');
+    root.setAttribute('aria-label', 'Sosa 2: Chiraq. Arrows move, Space shoots, P pauses, Escape ends the game.');
+    const add = (tag, id) => { const e = document.createElement(tag); e.id = id; root.appendChild(e); return e; };
+    const canvas = add('canvas', 'game-street');
+    const fall = add('canvas', 'game-fall');
+    canvas.setAttribute('aria-hidden', 'true'); fall.setAttribute('aria-hidden', 'true');
+    const words = add('p', 'game-words');
+    words.setAttribute('role', 'status');
+    const close = add('button', 'game-close');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'End the game');
+    document.documentElement.classList.add('playing');
+    document.body.appendChild(root);
+    const pen = canvas.getContext('2d');
+    const ground = sheet(WORLD.w, WORLD.h);          // the street with the marks of this round
+    const marks = ground.getContext('2d');
+
+    let W = 0; let H = 0; let scale = 1; let inset = [0, 0, 0, 0]; let edge = null;
+    let touch = TOUCH();
+    function resize() {
+      const dpr = devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(root.clientWidth * dpr)); const height = Math.max(1, Math.round(root.clientHeight * dpr));
+      const tall = height > width;
+      const size = Math.max(1, Math.floor(Math.min(width / (tall ? 200 : 370), height / (tall ? 320 : 225))));
+      W = Math.ceil(width / size); H = Math.ceil(height / size); scale = size / dpr;
+      canvas.width = W; canvas.height = H;
+      canvas.style.width = `${W * scale}px`; canvas.style.height = `${H * scale}px`;
+      pen.imageSmoothingEnabled = false;
+      const pad = getComputedStyle(root);
+      inset = [pad.paddingTop, pad.paddingRight, pad.paddingBottom, pad.paddingLeft].map((v) => Math.ceil((parseFloat(v) || 0) / scale));
+      // Dark corners
+      edge = sheet(W, H);
+      const image = new ImageData(W, H); const data = new Uint32Array(image.data.buffer);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot((x / W - 0.5) * 1.6, (y / H - 0.5) * 1.6) - 0.62; if (d > 0) data[y * W + x] = Math.floor(clamp(d * 1.5) * 4 + bayer(x, y)) / 4 * 150 << 24 >>> 0; }
+      edge.getContext('2d').putImageData(image, 0, 0);
+    }
+
+    /* ----- State ----- */
+
+    let state = 'arriving';        // arriving, choose, playing, paused, dying, dead, over
+    let since = 0;                 // seconds in this state
+    let outfit = 0;
+    try { outfit = clamp(Number(localStorage.getItem('sosa-outfit')) || 0, 0, OUTFITS.length - 1); } catch { /* private window */ }
+    let hero; let opps; let shots; let bombs; let drops; let bodies; let bits; let floats; let casings;
+    let time; let score; let clock; let camera; let shake; let siren; let combo;
+    let last = null;               // result of the last finished round
+    let best = null;               // the best round since the game was opened
+    let record = 0;
+    try { record = Number(localStorage.getItem('sosa')) || 0; } catch { /* private window */ }
+
+    function reset() {
+      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0 };
+      opps = []; shots = []; bombs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
+      time = 0; shake = 0; siren = 0;
+      score = { points: 0, opps: 0, snitches: 0, police: 0 };
+      combo = { count: 0, left: 0 };
+      clock = { snitch: 0.6, police: 20, ways: 0, second: 1, grenade: 18, gift: 9 };
+      camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
+      marks.drawImage(street, 0, 0);
+      findWays(hero.x, hero.y);
+    }
+
+    /* ----- Input ----- */
+
+    const held = new Set();
+    let firing = false;
+    const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
+    let trigger = null;            // the finger on the button
+
+    const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
+    function wish() {
+      let x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) + stick.dx;
+      let y = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0) + stick.dy;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      return [x, y, l];
+    }
+
+    /* ----- Rules ----- */
+
+    const float = (text, x, y, color, size = 1) => { floats.push({ text, x, y, color, size, age: 0 }); if (floats.length > 24) floats.shift(); };
+    function burst(x, y, z, count, colors, fast = 60) {
+      if (calm) count = Math.ceil(count / 3);
+      for (let i = 0; i < count && bits.length < 260; i++) {
+        const a = Math.random() * TAU; const v = fast * between(0.3, 1);
+        bits.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, vz: between(10, 70), age: 0, life: between(0.25, 0.7), color: any(colors) });
+      }
+    }
+
+    function seen(x, y, more = 14) { return x > camera.x - more && x < camera.x + W + more && y > camera.y - more && y < camera.y + H + more + 20; }
+    function gate() {
+      const list = GATES.filter(([x, y]) => !seen(x, y)).sort((a, b) => Math.hypot(a[0] - hero.x, a[1] - hero.y) - Math.hypot(b[0] - hero.x, b[1] - hero.y));
+      return any(list.slice(0, 5)) || any(GATES);
+    }
+    function enter(kind, at = gate()) {
+      const hard = clamp(time / 240);
+      const police = kind === 'police';
+      const life = police ? 3 + (time > 150 ? 1 : 0) : 2 + (time > 120 && Math.random() < 0.5 ? 1 : 0) + (time > 260 ? 1 : 0);
+      opps.push({
+        kind, who: Math.floor(Math.random() * (police ? POLICE : SNITCHES).length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
+        speed: police ? mix(70, 80, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
+        life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
+      });
+    }
+
+    function spawn(dt) {
+      clock.snitch -= dt;
+      const most = Math.min(66, 7 + time * 0.24);
+      if (clock.snitch <= 0) {
+        if (opps.length < most) enter('snitch');
+        clock.snitch = Math.max(0.3, 1.75 - time * 0.0075) * between(0.7, 1.3);
+      }
+      clock.police -= dt;
+      if (clock.police <= 0) {
+        const at = gate();
+        const count = Math.min(5, 1 + Math.floor(time / 65));
+        for (let i = 0; i < count; i++) enter('police', [at[0] + (i % 2) * 12, at[1] + i * 9]);
+        siren = 2.6;
+        float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2);
+        sound.siren();
+        clock.police = Math.max(9, 21 - time * 0.04) * between(0.85, 1.2);
+      }
+      // Sometimes something lies on the street
+      clock.grenade -= dt;
+      if (clock.grenade <= 0) { lay('grenade'); clock.grenade = between(26, 40); }
+      clock.gift -= dt;
+      if (clock.gift <= 0) { lay(any(['smg', 'shotgun', 'potion'])); clock.gift = between(24, 34); }
+    }
+    function lay(kind) {
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * TAU; const r = between(60, 150);
+        const x = hero.x + Math.cos(a) * r; const y = hero.y + Math.sin(a) * r;
+        if (x > 20 && x < WORLD.w - 20 && y > WALL + 12 && y < 704 && !blocked[cellOf(x, y)] && way[cellOf(x, y)] < 1e8) { drops.push({ kind, x, y, age: 0, life: 18 }); return; }
+      }
+    }
+
+    function drop(opp) {
+      const luck = Math.random();
+      const need = hero.health < 40 ? 0.05 : 0;
+      const [potion, smg, shotgun, grenade] = [0.075 + need, 0.045, 0.045, 0.02];
+      const kind = luck < potion ? 'potion' : luck < potion + smg ? 'smg' : luck < potion + smg + shotgun ? 'shotgun' : luck < potion + smg + shotgun + grenade ? 'grenade' : null;
+      // What falls outside of the street could not be reached.
+      if (kind) drops.push({ kind, x: clamp(opp.x, 14, WORLD.w - 14), y: clamp(opp.y, WALL + 10, 706), age: 0, life: 14 });
+    }
+    function take(item) {
+      item.age = 1e9;
+      if (item.kind === 'potion') {
+        hero.health = Math.min(100, hero.health + POTION);
+        float(`+${POTION}`, hero.x - 6, hero.y - 40, '#ff7f8f', 2);
+        burst(hero.x, hero.y, 14, 12, ['#ff7f8f', '#ffe0e0', '#ee2f55']);
+        sound.heal();
+        return;
+      }
+      const w = WEAPONS[item.kind];
+      if (item.kind === 'grenade') { if (hero.weapon !== 'grenade') hero.before = { weapon: hero.weapon, ammo: hero.ammo }; } else hero.before = null;
+      hero.ammo = hero.weapon === item.kind && item.kind !== 'grenade' ? Math.min(w.ammo * 2, hero.ammo + w.ammo) : w.ammo;
+      hero.weapon = item.kind;
+      hero.wait = 0.15;
+      float(w.name, hero.x - wide(w.name) / 2, hero.y - 40, '#ffcf3f');
+      sound.pick();
+    }
+
+    // The nearest Opp who is almost in the way of the shot
+    function aim() {
+      let angle = hero.angle; let bestOff = 1e9;
+      const reach = (WEAPONS[hero.weapon].reach || 150) * 0.95;
+      for (const o of opps) {
+        const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
+        if (d > reach || d < 1 || !seen(o.x, o.y, 0)) continue;
+        const a = Math.atan2(dy, dx); const off = Math.abs(turn(hero.angle, a));
+        const wideness = AIM_HELP + (d < 26 ? 0.4 : 0);
+        if (off < wideness && off * 60 + d * 0.4 < bestOff && free(hero.x, hero.y, o.x, o.y) === 1) { bestOff = off * 60 + d * 0.4; angle = a; }
+      }
+      return angle;
+    }
+    function shoot() {
+      const w = WEAPONS[hero.weapon];
+      hero.wait = w.wait;
+      const angle = aim();
+      if (hero.weapon === 'grenade') {
+        bombs.push({ x: hero.x, y: hero.y, z: 18, vx: Math.cos(angle) * 165, vy: Math.sin(angle) * 165, vz: 62, age: 0 });
+        ({ weapon: hero.weapon, ammo: hero.ammo } = hero.before || { weapon: 'glock', ammo: Infinity });
+        hero.before = null;
+        hero.wait = 0.45;
+        sound.throwing();
+        return;
+      }
+      hero.shot = angle; hero.kick = 0.09;
+      for (let i = 0; i < w.pellets; i++) {
+        const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
+        shots.push({ x: hero.x, y: hero.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true });
+      }
+      casings.push({ x: hero.x, y: hero.y, z: 16, vx: Math.cos(angle + 2) * 30, vy: Math.sin(angle + 2) * 22, vz: 45, color: hero.weapon === 'shotgun' ? '#cf2c3f' : '#ffcf3f' });
+      if (!calm) shake = Math.max(shake, w.kick);
+      sound[hero.weapon]();
+      if (--hero.ammo <= 0) { hero.weapon = 'glock'; hero.ammo = Infinity; float('EMPTY', hero.x - 9, hero.y - 40, '#a6aab8'); }
+    }
+
+    function hurt(opp, damage, vx, vy) {
+      opp.life -= damage; opp.hurt = 0.12;
+      opp.vx += vx; opp.vy += vy;
+      burst(opp.x, opp.y, 16, 4, ['#cf2c3f', '#8a1424', '#f7696c'], 45);
+      if (opp.life > 0 || opp.gone) return;
+      opp.gone = true;
+      score.opps++; score[opp.kind === 'police' ? 'police' : 'snitches']++;
+      combo.count++; combo.left = 2.2;
+      const by = Math.min(5, 1 + Math.floor(combo.count / 5));
+      const points = POINTS[opp.kind] * by;
+      score.points += points;
+      float(`+${points}`, opp.x - 8, opp.y - 36, by > 1 ? '#ffcf3f' : '#ffffff');
+      if (combo.count % 5 === 0 && by <= 5 && combo.count <= 20) float(`X${by}`, hero.x - 6, hero.y - 46, '#39ff7a', 2);
+      bodies.push({ x: opp.x, y: opp.y, angle: Math.atan2(-vy, -vx), key: `${opp.kind}${opp.who}`, look: looks(opp.kind, opp.who), age: 0, vx: vx * 0.8, vy: vy * 0.8 });
+      if (bodies.length > 40) bodies.shift();
+      drop(opp);
+      sound.down();
+    }
+    function blast(b) {
+      sound.blast();
+      if (!calm) shake = 9;
+      burst(b.x, b.y, 6, 46, ['#fff3a8', '#ff9d3b', '#d9651a', '#585b6b', '#3b3d4a'], 150);
+      bits.push({ ring: true, x: b.x, y: b.y, age: 0, life: 0.34 });
+      marks.fillStyle = 'rgb(8 7 12 / 0.5)';
+      for (let i = 0; i < 260; i++) { const a = Math.random() * TAU; const r = Math.random() * 26; marks.fillRect(Math.round(b.x + Math.cos(a) * r), Math.round(b.y + Math.sin(a) * r * 0.7), 2, 1); }
+      for (const o of opps) {
+        const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1;
+        if (d < BLAST.reach) hurt(o, BLAST.damage * (1.15 - d / BLAST.reach * 0.7), dx / d * 170, dy / d * 170);
+      }
+    }
+    function struck(opp) {
+      const damage = opp.kind === 'police' ? 11 : 7;
+      hero.health = Math.max(0, hero.health - damage);
+      hero.hurt = 0.3;
+      if (!calm) shake = Math.max(shake, 3);
+      sound.punch();
+      burst(hero.x, hero.y, 18, 5, ['#ffffff', '#f7696c'], 45);
+      if (hero.health > 0) return;
+      state = 'dying'; since = 0; held.clear(); firing = false; trigger = null;
+      sound.over();
+      finishRound();
+    }
+    function finishRound() {
+      last = { points: Math.round(score.points), seconds: Math.floor(time), opps: score.opps, snitches: score.snitches, police: score.police, isRecord: score.points > record };
+      if (last.isRecord) { record = last.points; try { localStorage.setItem('sosa', record); } catch { /* private window */ } }
+      if (!best || last.points > best.points) best = last;
+    }
+
+    function advance(dt) {
+      if (state === 'playing') {
+        time += dt;
+        clock.second -= dt;
+        if (clock.second <= 0) { clock.second += 1; score.points += POINTS.second; }
+        combo.left -= dt;
+        if (combo.left <= 0) combo.count = 0;
+        spawn(dt);
+        const [x, y, l] = wish();
+        hero.moving = l > 0.15;
+        if (hero.moving) {
+          hero.angle = Math.atan2(y, x);
+          hero.x += x * PLAYER_SPEED * dt; hero.y += y * PLAYER_SPEED * dt;
+          hero.step = (hero.step + dt * 11) % STEPS;
+        }
+        hero.x = clamp(hero.x, 9, WORLD.w - 9); hero.y = clamp(hero.y, WALL + 6, 712);
+        push(hero, 6);
+        hero.wait -= dt; hero.hurt -= dt; hero.kick -= dt;
+        if ((firing || trigger !== null) && hero.wait <= 0) shoot();
+      }
+      siren = Math.max(0, siren - dt);
+      shake = Math.max(0, shake - dt * 22);
+      clock.ways -= dt;
+      if (clock.ways <= 0) { findWays(hero.x, hero.y); clock.ways = 0.2; }
+
+      for (const o of opps) {
+        const dx = hero.x - o.x; const dy = hero.y - o.y; const d = Math.hypot(dx, dy) || 1;
+        o.hurt -= dt; o.wait -= dt; o.sway += dt * 2.6;
+        o.x += o.vx * dt; o.y += o.vy * dt; o.vx *= 1 - Math.min(1, dt * 8); o.vy *= 1 - Math.min(1, dt * 8);
+        if (o.punch > 0) {
+          // First the arm goes back, then the fist lands
+          const was = o.punch;
+          o.punch += dt;
+          if (was < 0.26 && o.punch >= 0.26 && d < 21 && state === 'playing') struck(o);
+          if (o.punch > 0.46) { o.punch = 0; o.wait = o.kind === 'police' ? 0.45 : 0.7; }
+          o.angle = Math.atan2(dy, dx);
+        } else if (d < 15 && o.wait <= 0 && state === 'playing') o.punch = 0.001;
+        else if (d > 12 && state !== 'dying') {
+          let tx = dx / d; let ty = dy / d;
+          if (d > 150 || free(o.x, o.y, hero.x, hero.y, 5) < 1) {
+            const to = wayFrom(o.x, o.y);
+            if (to) { const l = Math.hypot(to[0] - o.x, to[1] - o.y) || 1; tx = (to[0] - o.x) / l; ty = (to[1] - o.y) / l; }
+          }
+          if (o.kind === 'snitch') { const s = Math.sin(o.sway) * 0.55; [tx, ty] = [tx - ty * s, ty + tx * s]; }
+          const v = o.speed * (o.hurt > 0 ? 0.35 : 1);
+          o.x += tx * v * dt; o.y += ty * v * dt;
+          o.angle += turn(o.angle, Math.atan2(ty, tx)) * Math.min(1, dt * 9);
+          o.step = (o.step + dt * v * 0.16) % STEPS;
+        }
+        // Whoever is lost far away comes back from somewhere closer.
+        o.far = seen(o.x, o.y, 120) ? 0 : o.far + dt;
+        if (o.far > 5) { [o.x, o.y] = gate(); o.far = 0; }
+      }
+      for (let i = 0; i < opps.length; i++) {
+        for (let j = i + 1; j < opps.length; j++) {
+          const a = opps[i]; const b = opps[j]; const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.hypot(dx, dy);
+          if (d < 11 && d > 0.01) { const k = (11 - d) / d * 0.5 * Math.min(1, dt * 14); a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
+        }
+      }
+      for (const o of opps) push(o, 5);
+
+      for (const s of shots) {
+        const nx = s.x + s.vx * dt; const ny = s.y + s.vy * dt;
+        let t = free(s.x, s.y, nx, ny); let hit = null;
+        for (const o of opps) {
+          if (o.gone) continue;
+          // Distance of the Opp from the way of the bullet
+          const lx = nx - s.x; const ly = ny - s.y; const l2 = lx * lx + ly * ly;
+          const u = clamp(((o.x - s.x) * lx + (o.y - s.y) * ly) / l2);
+          if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { t = u; hit = o; }
+        }
+        s.left -= Math.hypot(nx - s.x, ny - s.y);
+        if (hit) { hurt(hit, s.damage, s.vx * 0.16, s.vy * 0.16); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
+        s.x = nx; s.y = ny; s.first = false;
+      }
+      shots = shots.filter((s) => s.left > 0);
+      opps = opps.filter((o) => !o.gone);
+
+      for (const b of bombs) {
+        b.age += dt;
+        const k = b.z <= 2.5 ? 0.25 : 1;
+        if (b.z > 2.5 || b.vz > 0) { b.vz -= 190 * dt; b.z += b.vz * dt; if (b.z < 2.5) { b.z = 2.5; b.vz = Math.abs(b.vz) > 30 ? -b.vz * 0.35 : 0; } }
+        const nx = b.x + b.vx * k * dt; const ny = b.y + b.vy * k * dt;
+        // It flies over cars, not over houses.
+        if (ny < WALL + 4 && !ALLEYS.some(([a, c]) => nx > a && nx < c)) b.vy = Math.abs(b.vy) * 0.4; else { b.x = nx; b.y = ny; }
+        if (b.age > 0.95) { b.done = true; blast(b); }
+      }
+      bombs = bombs.filter((b) => !b.done);
+      opps = opps.filter((o) => !o.gone);
+
+      for (const item of drops) { item.age += dt; if (state === 'playing' && Math.hypot(item.x - hero.x, item.y - hero.y) < 15 && item.age > 0.25) take(item); }
+      drops = drops.filter((i) => i.age < i.life);
+      for (const b of bodies) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - Math.min(1, dt * 7); b.vy *= 1 - Math.min(1, dt * 7); }
+      bodies = bodies.filter((b) => b.age < 2);
+      for (const c of casings) { c.vz -= 220 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; if (c.z <= 0) { marks.fillStyle = c.color; marks.fillRect(Math.round(c.x), Math.round(c.y), 2, 1); } }
+      casings = casings.filter((c) => c.z > 0);
+      for (const b of bits) { b.age += dt; if (!b.ring) { b.vz -= 160 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z = Math.max(0, b.z + b.vz * dt); } }
+      bits = bits.filter((b) => b.age < b.life);
+      for (const f of floats) f.age += dt;
+      floats = floats.filter((f) => f.age < 0.95);
+
+      const cx = clamp(hero.x - W / 2, 0, Math.max(0, WORLD.w - W)); const cy = clamp(hero.y - 10 - H / 2, 0, Math.max(0, WORLD.h - H));
+      camera.x += (cx - camera.x) * Math.min(1, dt * 9); camera.y += (cy - camera.y) * Math.min(1, dt * 9);
+    }
+
+    /* ----- Drawing ----- */
+
+    const shadow = once('shadow', () => {
+      const s = sheet(22, 12); const ink = s.getContext('2d'); ink.fillStyle = 'rgb(5 4 10 / 0.45)';
+      for (let y = 0; y < 12; y++) for (let x = 0; x < 22; x++) if (Math.hypot((x - 10.5) / 10, (y - 5.5) / 5) < 1) ink.fillRect(x, y, 1, 1);
+      return s;
+    });
+    const tinted = (picture, color) => once(picture, () => {
+      const s = sheet(picture.width, picture.height); const ink = s.getContext('2d');
+      ink.drawImage(picture, 0, 0); ink.globalCompositeOperation = 'source-atop'; ink.fillStyle = color; ink.fillRect(0, 0, s.width, s.height);
+      return s;
+    });
+    const glow = (r, color) => once(`glow${r}${color}`, () => {
+      const s = sheet(r * 2, Math.round(r * 1.5)); const ink = s.getContext('2d'); ink.fillStyle = color;
+      for (let y = 0; y < s.height; y++) for (let x = 0; x < r * 2; x++) { const d = 1 - Math.hypot((x + 0.5 - r) / r, (y + 0.5 - r * 0.75) / (r * 0.75)); const v = Math.floor(d * 4 + bayer(x, y)) / 4; if (v > 0) { ink.globalAlpha = v * 0.5; ink.fillRect(x, y, 1, 1); } }
+      return s;
+    });
+    const itemPicture = (kind) => once(`item/${kind}`, () => {
+      const parts = kind === 'potion' ? MODELS.potion() : weapon(kind, kind === 'shotgun' ? [-5, 0, 6] : kind === 'grenade' ? [0, 0, 3] : [-3, 0, 6]);
+      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: kind === 'glock' ? 1.7 : kind === 'potion' ? 0.95 : kind === 'grenade' ? 1.5 : 1.3, tilt: 0.25 });
+    });
+    const ITEM_LIGHT = { potion: '#ff4a6a', smg: '#ffcf3f', shotgun: '#ffcf3f', grenade: '#6cff7a' };
+
+    function scene(now) {
+      const jolt = shake > 0 ? [Math.round(between(-shake, shake) * 0.5), Math.round(between(-shake, shake) * 0.5)] : [0, 0];
+      const cx = clamp(Math.round(camera.x) + jolt[0], 0, Math.max(0, WORLD.w - W)); const cy = clamp(Math.round(camera.y) + jolt[1], 0, Math.max(0, WORLD.h - H));
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      pen.fillStyle = '#0a0912'; pen.fillRect(0, 0, W, H);
+      pen.drawImage(ground, -cx, -cy);
+      pen.translate(-cx, -cy);
+      const near = (x, y, more = 60) => x > cx - more && x < cx + W + more && y > cy - more && y < cy + H + more + 30;
+      const at = (picture, x, y, ox, oy) => pen.drawImage(picture, Math.round(x) - ox, Math.round(y) - oy);
+
+      for (const b of bodies) {
+        if (!near(b.x, b.y)) continue;
+        pen.globalAlpha = Math.ceil(clamp((2 - b.age) / 0.5) * 4) / 4;
+        at(fallenPicture(b.key, b.look, b.angle, b.age > 0.14 ? 1 : 0), b.x, b.y, LYING.ox, LYING.oy);
+      }
+      pen.globalAlpha = 1;
+      const list = [];
+      for (const p of PROPS) if (near(p.x, p.y, 80)) list.push([p.y, () => {
+        const picture = propPicture(p);
+        at(picture, p.x, p.y, picture.ox, Math.round(picture.oy));
+        if (p.key === 'barrel') fire(p.x, p.y - 14, now);
+      }]);
+      for (const o of opps) if (near(o.x, o.y)) list.push([o.y, () => {
+        at(shadow, o.x, o.y, 11, 6);
+        const picture = oppPicture(o.kind, o.who, o.angle, Math.floor(o.step) % STEPS, o.punch > 0 ? (o.punch < 0.22 ? 1 : 2) : 0);
+        at(o.hurt > 0.04 ? tinted(picture, 'rgb(255 255 255 / 0.75)') : picture, o.x, o.y, FRAME.ox, FRAME.oy);
+        // Dizzy bubbles over the drugged ones
+        if (o.kind === 'snitch') { const k = (o.sway * 0.4) % 1; pen.fillStyle = k < 0.6 ? '#b08be0' : '#7550a4'; pen.fillRect(Math.round(o.x + Math.sin(o.sway * 2) * 5), Math.round(o.y - 32 - k * 9), k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1); }
+        if (o.life < o.full) { pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(o.x) - 7, Math.round(o.y) - 36, 14, 3); pen.fillStyle = o.kind === 'police' ? '#67b6ea' : '#f0505a'; pen.fillRect(Math.round(o.x) - 6, Math.round(o.y) - 35, Math.ceil(12 * clamp(o.life / o.full)), 1); }
+      }]);
+      for (const i of drops) if (near(i.x, i.y)) list.push([i.y, () => {
+        if (i.life - i.age < 3.5 && Math.floor(i.age * 6) % 2) return;
+        const light = glow(17, ITEM_LIGHT[i.kind]);
+        at(light, i.x, i.y - 5, 17, 13);
+        at(itemPicture(i.kind), i.x, i.y - 3 + Math.sin(now * 4 + i.x) * 1.6, 17, 20);
+      }]);
+      for (const b of bombs) list.push([b.y, () => { pen.globalAlpha = 0.5; pen.fillStyle = '#05040a'; pen.fillRect(Math.round(b.x) - 2, Math.round(b.y), 5, 2); pen.globalAlpha = 1; pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(b.x) - 3, Math.round(b.y - b.z) - 3, 6, 6); pen.fillStyle = Math.floor(b.age * 12) % 2 ? '#ff6a5a' : '#6f8436'; pen.fillRect(Math.round(b.x) - 2, Math.round(b.y - b.z) - 2, 4, 4); }]);
+      list.push([hero.y, () => drawHero()]);
+      list.sort((a, b) => a[0] - b[0]);
+      for (const [, draw] of list) draw();
+
+      for (const s of shots) {
+        if (s.first) continue;
+        const l = Math.hypot(s.vx, s.vy);
+        for (let k = 0; k < 9; k++) { pen.fillStyle = k < 2 ? '#ffffff' : k < 5 ? '#fff3a8' : '#ff9d3b'; pen.fillRect(Math.round(s.x - s.vx / l * k), Math.round(s.y - 13 - s.vy / l * k), k < 4 ? 2 : 1, k < 4 ? 2 : 1); }
+      }
+      for (const c of casings) { pen.fillStyle = c.color; pen.fillRect(Math.round(c.x), Math.round(c.y - c.z), 2, 1); }
+      for (const b of bits) {
+        if (b.ring) {
+          const t = b.age / b.life;
+          at(glow(BLAST.reach, t < 0.4 ? '#ffe08a' : '#ff7a2b'), b.x, b.y - 4, BLAST.reach, Math.round(BLAST.reach * 0.75));
+          pen.fillStyle = t < 0.5 ? '#ffffff' : '#ffcf3f';
+          for (let a = 0; a < TAU; a += 0.05) pen.fillRect(Math.round(b.x + Math.cos(a) * BLAST.reach * ease(t)), Math.round(b.y + Math.sin(a) * BLAST.reach * 0.75 * ease(t)), 2, 2);
+        } else { pen.fillStyle = b.color; pen.fillRect(Math.round(b.x), Math.round(b.y - b.z), b.age < b.life * 0.5 ? 2 : 1, b.age < b.life * 0.5 ? 2 : 1); }
+      }
+      for (const f of floats) { const w = wide(f.text, f.size); write(pen, f.text, clamp(f.x, cx + 2, Math.max(cx + 2, cx + W - w - 3)), f.y - f.age * 20, f.color, f.size); }
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      pen.drawImage(edge, 0, 0);
+      if (siren > 0) {
+        // Red and blue from the sides, slowly enough not to flash
+        const power = Math.min(1, siren) * (calm ? 0.35 : 0.6);
+        const wave = calm ? 0.5 : Math.sin(siren * 7) * 0.5 + 0.5;
+        const beam = (color, from, strength) => { const g = pen.createLinearGradient(from, 0, from ? W * 0.6 : W * 0.4, 0); g.addColorStop(0, `rgb(${color} / ${strength * power})`); g.addColorStop(1, `rgb(${color} / 0)`); pen.fillStyle = g; pen.fillRect(0, 0, W, H); };
+        beam('255 40 60', 0, wave); beam('50 110 255', W, 1 - wave);
+      }
+      if (hero.hurt > 0 && state === 'playing') { pen.fillStyle = '#cf2c3f'; const t = Math.ceil(hero.hurt * 10); pen.fillRect(0, 0, W, t); pen.fillRect(0, H - t, W, t); pen.fillRect(0, 0, t, H); pen.fillRect(W - t, 0, t, H); }
+    }
+
+    function drawHero() {
+      const [x, y] = [Math.round(hero.x), Math.round(hero.y)];
+      if (state === 'dying' || state === 'dead') {
+        const far = state === 'dead' || since > 0.2 ? 1 : 0;
+        pen.drawImage(fallenPicture(`hero${outfit}`, OUTFITS[outfit], hero.angle, far), x - LYING.ox, y - LYING.oy);
+        return;
+      }
+      pen.drawImage(shadow, x - 11, y - 6);
+      const angle = hero.kick > 0 && hero.shot !== undefined ? hero.shot : hero.angle;
+      const back = hero.kick > 0.04 ? 1 : 0;
+      const hx = x - Math.round(Math.cos(angle) * back); const hy = y - Math.round(Math.sin(angle) * back);
+      const picture = heroPicture(outfit, angle, hero.moving ? Math.floor(hero.step) % STEPS : -1, hero.weapon);
+      const flash = hero.kick > 0.045 && hero.weapon !== 'grenade';
+      const long = hero.weapon === 'shotgun' ? 20 : hero.weapon === 'smg' ? 16 : 17;
+      const fx = Math.round(hx + Math.cos(angle) * long - Math.sin(angle) * 2.6); const fy = Math.round(hy + (Math.sin(angle) * long + Math.cos(angle) * 2.6) * SQUASH - 15);
+      const muzzle = () => {
+        pen.drawImage(glow(22, '#ffb84a'), fx - 22, fy - 16);
+        pen.fillStyle = '#ff9d3b'; pen.fillRect(fx - 3, fy - 3, 6, 6);
+        pen.fillStyle = '#fff3a8'; for (let i = 0; i < 5; i++) pen.fillRect(Math.round(fx + Math.cos(angle) * i * 1.6) - 1, Math.round(fy + Math.sin(angle) * i * 1.6) - 1, 3, 3);
+        pen.fillStyle = '#ffffff'; pen.fillRect(fx - 1, fy - 1, 3, 3);
+      };
+      if (flash && Math.sin(angle) < 0) muzzle();
+      pen.drawImage(hero.hurt > 0.18 ? tinted(picture, 'rgb(255 70 80 / 0.6)') : picture, hx - FRAME.ox, hy - FRAME.oy);
+      if (flash && Math.sin(angle) >= 0) muzzle();
+    }
+
+    function fire(x, y, now) {
+      pen.drawImage(glow(24, '#ff8a2b'), x - 24, y - 20);
+      const t = Math.floor(now * 9);
+      for (let i = -4; i <= 4; i++) {
+        const high = Math.round((5 - Math.abs(i)) * 1.5 + noise(i + t * 7, x) * 5);
+        for (let j = 0; j < high; j++) { const k = j / high; pen.fillStyle = k < 0.3 ? '#fff3a8' : k < 0.6 ? '#ffb13b' : '#d9511a'; pen.fillRect(x + i, y - j, 1, 1); }
+      }
+    }
+
+    function frameBox(x, y, w, h, line = '#5b6172', fill = 'rgb(8 7 14 / 0.72)') {
+      pen.fillStyle = fill; pen.fillRect(x, y, w, h);
+      pen.fillStyle = line; pen.fillRect(x, y, w, 1); pen.fillRect(x, y + h - 1, w, 1); pen.fillRect(x, y, 1, h); pen.fillRect(x + w - 1, y, 1, h);
+    }
+    const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
+    const count = (n) => Math.round(n).toLocaleString('en-US');
+    const facePicture = (i) => once(`face${i}`, () => render(person(OUTFITS[i], { fine: true }), { w: 24, h: 24, ox: 12, oy: 61, yaw: Math.PI / 2 - 0.35, scale: 1.75, tilt: 0.12, dither: false }));
+
+    function panel() {
+      const x = 5 + inset[3]; const y = 5 + inset[0];
+      pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, y - 2, 98, 30);
+      frameBox(x, y, 26, 26, OUTFITS[outfit].color);
+      pen.drawImage(facePicture(outfit), x + 1, y + 1);
+      const length = 62;
+      pen.fillStyle = '#0a0912'; pen.fillRect(x + 28, y, length + 2, 9);
+      pen.fillStyle = '#3d0713'; pen.fillRect(x + 29, y + 1, length, 7);
+      const h = hero.health / 100; const color = h > 0.6 ? ['#39ff7a', '#1a9a4a'] : h > 0.3 ? ['#ffcf3f', '#c98a1c'] : ['#ff4a55', '#a3142b'];
+      pen.fillStyle = color[1]; pen.fillRect(x + 29, y + 1, Math.ceil(length * h), 7);
+      pen.fillStyle = color[0]; pen.fillRect(x + 29, y + 1, Math.ceil(length * h), 4);
+      write(pen, String(Math.ceil(hero.health)), x + 31, y + 2, '#ffffff');
+      pen.drawImage(itemPicture(hero.weapon), x + 25, y + 7);
+      const w = WEAPONS[hero.weapon];
+      write(pen, w.name, x + 58, y + 12, '#e8e4ea');
+      write(pen, hero.ammo === Infinity ? 'NO LIMIT' : String(hero.ammo), x + 58, y + 20, hero.ammo < 10 ? '#ff7f8f' : '#a6aab8');
+      const right = W - 5 - inset[1] - Math.ceil(36 / scale);
+      const points = count(score.points);
+      const line = `${clockText(time)}  OPPS ${score.opps}`;
+      const room = Math.max(wide(points, 2), wide(line)) + 8;
+      pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(right - room + 4, y - 3, room, 26);
+      write(pen, points, right - wide(points, 2), y, '#ffffff', 2);
+      write(pen, line, right - wide(line), y + 14, '#c2c6d2');
+      const by = Math.min(5, 1 + Math.floor(combo.count / 5));
+      if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
+    }
+
+    const home = () => ({ x: 40 + inset[3], y: H - 46 - inset[2] });
+    const button = () => ({ x: W - 38 - inset[1], y: H - 46 - inset[2], r: 24 });
+    function disc(x, y, r, colors) {
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { pen.fillStyle = d > r - 1.6 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; pen.fillRect(x + i, y + j, 1, 1); } }
+    }
+    const discPicture = (r, colors) => once(`disc${r}${colors}`, () => { const s = sheet(r * 2 + 1, r * 2 + 1); const old = pen; const ink = s.getContext('2d'); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { ink.fillStyle = d > r - 1.7 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; ink.fillRect(r + i, r + j, 1, 1); } } return old && s; });
+    function controls() {
+      if (!touch) return;
+      const h = stick.id === null ? home() : { x: Math.round(stick.x / scale), y: Math.round(stick.y / scale) };
+      pen.globalAlpha = stick.id === null ? 0.5 : 0.75;
+      pen.drawImage(discPicture(26, ['rgb(20 20 32 / 0.55)', 'rgb(40 42 60 / 0.55)', '#959db0']), h.x - 26, h.y - 26);
+      pen.drawImage(discPicture(11, ['#5b6172', '#959db0', '#0e0f16']), Math.round(h.x + stick.dx * 17) - 11, Math.round(h.y + stick.dy * 17) - 11);
+      const b = button(); const down = trigger !== null;
+      pen.globalAlpha = down ? 0.95 : 0.7;
+      pen.drawImage(discPicture(24, down ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), b.x - 24, b.y - 24);
+      const word = hero.weapon === 'grenade' ? 'THROW' : 'SHOOT';
+      middle(pen, word, b.x, b.y - 2, '#ffffff');
+      pen.globalAlpha = 1;
+    }
+
+    const bigTitle = (size) => [once(`t1${size}`, () => banner('SOSA 2', size, C.puffer.slice(1))), once(`t2${size}`, () => banner('CHIRAQ', size, C.steel.slice(2).concat(C.white[3])))];
+    let cards = [];
+    function chooser(now) {
+      // The street behind, dark
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      const drift = calm ? 200 : 200 + Math.sin(now * 0.08) * 160;
+      pen.drawImage(street, -Math.round(drift), -Math.round(clamp(206 - H * 0.72, 0, 60)));
+      pen.fillStyle = 'rgb(8 6 16 / 0.62)'; pen.fillRect(0, 0, W, H);
+      pen.drawImage(edge, 0, 0);
+      const tall = H > W;
+      const size = tall ? Math.min(4, Math.floor((W - 20) / 48)) : H > 230 ? 3 : 2;
+      const [a, b] = bigTitle(size);
+      const topAt = inset[0] + (tall ? Math.round(H * 0.07) : 8);
+      let under;
+      if (tall) { pen.drawImage(a, Math.round((W - a.width) / 2), topAt); pen.drawImage(b, Math.round((W - b.width) / 2), topAt + a.height); under = topAt + a.height * 2; } else {
+        const x = Math.round((W - a.width - b.width - 6) / 2);
+        pen.drawImage(a, x, topAt); pen.drawImage(b, x + a.width + 6, topAt); under = topAt + a.height;
+      }
+      middle(pen, 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
+      const bottom = H - inset[2] - (tall ? Math.round(H * 0.16) : 30);
+      const room = bottom - under - 34;
+      const big = Math.floor(Math.min(4.5, room / 35, (W / 2 - 14) / 21) * 2) / 2;
+      const cardW = Math.round(Math.min(W / 2 - 8, 24 * big + 8)); const cardH = Math.round(35 * big + 22);
+      const cardY = Math.round(under + 18 + (room + 10 - cardH) / 2);
+      cards = OUTFITS.map((o, i) => {
+        const x = Math.round(W / 2 + (i ? 4 : -4 - cardW)); const on = i === outfit;
+        frameBox(x, cardY, cardW, cardH, on ? o.color : '#353946', on ? 'rgb(18 16 30 / 0.85)' : 'rgb(8 7 14 / 0.7)');
+        if (on) { pen.fillStyle = o.color; pen.fillRect(x, cardY - 1, cardW, 1); pen.fillRect(x, cardY + cardH, cardW, 1); pen.fillRect(x - 1, cardY, 1, cardH); pen.fillRect(x + cardW, cardY, 1, cardH); }
+        // The chosen one turns around slowly, so that the outfit can be seen from all sides.
+        const turns = 24; const a16 = on && !calm ? side(Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), turns) : 0;
+        const picture = once(`big${i}/${big}/${a16}`, () => render(person(OUTFITS[i], { fine: true }), { w: cardW - 4, h: cardH - 14, ox: (cardW - 4) / 2, oy: cardH - 14 - 3 * big, yaw: Math.PI / 2 + a16 / turns * TAU, scale: big, tilt: 0.14, dither: true }));
+        pen.globalAlpha = on ? 1 : 0.5;
+        if (on) { const g = glow(Math.floor(cardW / 2) - 2, o.color); pen.drawImage(g, x + 2, cardY + cardH - 14 - Math.round(g.height * 0.62)); }
+        pen.drawImage(picture, x + 2, cardY + 2);
+        pen.globalAlpha = 1;
+        middle(pen, o.name, x + cardW / 2, cardY + cardH - 9, on ? '#ffffff' : '#7c8091');
+        return { x, y: cardY, w: cardW, h: cardH };
+      });
+      if (!touch) {
+        const y = Math.round(cardY + cardH / 2); const push1 = Math.floor(now * 2) % 2;
+        pen.fillStyle = '#ffffff';
+        for (let k = 0; k < 5; k++) { pen.fillRect(cards[0].x - 14 + k - push1, y - k, 1, k * 2 + 1); pen.fillRect(cards[1].x + cardW + 13 - k + push1, y - k, 1, k * 2 + 1); }
+      }
+    }
+
+    function endCard() {
+      const w = 148; const h = 108; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2) - (H > W ? 20 : 6);
+      pen.fillStyle = 'rgb(6 4 12 / 0.55)'; pen.fillRect(0, 0, W, H);
+      frameBox(x, y, w, h, '#f0505a', 'rgb(10 8 18 / 0.92)');
+      middle(pen, 'OPPS GOT YOU', W / 2, y + 9, '#f0505a', 2);
+      [['SCORE', count(last.points)], ['SURVIVED', clockText(last.seconds)], ['SNITCHES', count(last.snitches)], ['POLICE', count(last.police)], [last.isRecord ? 'NEW RECORD' : 'RECORD', count(record)]].forEach(([a, b], i) => {
+        const color = i === 4 ? '#ffcf3f' : i ? '#a6aab8' : '#ffffff';
+        write(pen, a, x + 14, y + 30 + i * 11, color); write(pen, b, x + w - 14 - wide(b), y + 30 + i * 11, color);
+      });
+      if (since > 0.9 && Math.floor(since * 1.6) % 2 === 0) middle(pen, touch ? 'TAP TO PLAY AGAIN' : 'SPACE PLAYS AGAIN', W / 2, y + h - 13, '#39ff7a');
+    }
+
+    function draw(now) {
+      if (!W) return;
+      if (state === 'arriving' || state === 'choose') { chooser(now); return; }
+      scene(now);
+      if (state === 'dead') { endCard(); return; }
+      panel();
+      if (state === 'playing') controls();
+      if (state === 'paused') { pen.fillStyle = 'rgb(6 4 12 / 0.55)'; pen.fillRect(0, 0, W, H); middle(pen, 'PAUSED', W / 2, H / 2 - 14, '#ffffff', 3); }
+    }
+
+    /* ----- Sound ----- */
+
+    const music = new Audio();
+    music.preload = 'auto';
+    let queue = [];
+    let playingTrack = null;
+    let wantMusic = false;
+    function nextTrack() {
+      if (!queue.length) {
+        queue = TRACKS.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((t) => t[1]);
+        if (queue[0] === playingTrack) queue.push(queue.shift());       // never the same one twice in a row
+      }
+      playingTrack = queue.shift();
+      music.src = base + playingTrack;
+    }
+    let failures = 0;
+    music.addEventListener('ended', () => { failures = 0; nextTrack(); playMusic(); });
+    music.addEventListener('error', () => { if (++failures < TRACKS.length && state !== 'over') { nextTrack(); playMusic(); } });
+    // Browsers allow sound only after a key or a tap, so this is tried again with each of them.
+    function playMusic() {
+      if (state === 'over' || state === 'paused') return;
+      wantMusic = true;
+      if (!playingTrack) nextTrack();
+      const p = music.play();
+      if (p) p.catch(() => {});
+    }
+    function wake() {
+      if (audio && audio.state !== 'running' && state !== 'paused' && state !== 'over') audio.resume().catch(() => {});
+      if (wantMusic && music.paused) playMusic();
+    }
+
+    let hiss = null;
+    let voices = 0;
+    const sounding = () => audio && audio.state === 'running' && state !== 'paused' && voices < 26;
+    const mixer = audio ? audio.createDynamicsCompressor() : null;
+    if (mixer) mixer.connect(audio.destination);
+    function out(node, length, level, at) {
+      const gain = audio.createGain();
+      gain.gain.setValueAtTime(level, at);
+      gain.gain.exponentialRampToValueAtTime(0.0008, at + length);
+      node.connect(gain); gain.connect(mixer);
+      voices++;
+    }
+    function tone(type, from, to, length, level, wait = 0) {
+      if (!sounding()) return;
+      const at = audio.currentTime + wait; const osc = audio.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, at); osc.frequency.exponentialRampToValueAtTime(to, at + length);
+      out(osc, length, level, at);
+      osc.onended = () => { voices--; };
+      osc.start(at); osc.stop(at + length + 0.02);
+    }
+    function crack(cut, length, level, kind = 'lowpass', wait = 0) {
+      if (!sounding()) return;
+      if (!hiss) { hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      const at = audio.currentTime + wait; const source = audio.createBufferSource(); const filter = audio.createBiquadFilter();
+      source.buffer = hiss; filter.type = kind; filter.frequency.setValueAtTime(cut, at); if (kind === 'lowpass') filter.frequency.exponentialRampToValueAtTime(cut * 0.2, at + length);
+      source.connect(filter); out(filter, length, level, at);
+      source.onended = () => { voices--; };
+      source.start(at, Math.random() * 0.5); source.stop(at + length + 0.02);
+    }
+    let lastClank = 0; let lastDown = 0;
+    const sound = {
+      glock() { crack(5200, 0.14, 0.32); tone('triangle', 210, 55, 0.1, 0.3); },
+      smg() { crack(6200, 0.07, 0.2); tone('triangle', 260, 90, 0.05, 0.16); },
+      shotgun() { crack(3600, 0.34, 0.5); tone('triangle', 140, 34, 0.24, 0.45); crack(2600, 0.05, 0.1, 'bandpass', 0.36); crack(3200, 0.05, 0.1, 'bandpass', 0.47); },
+      throwing() { crack(1400, 0.16, 0.08, 'bandpass'); },
+      blast() { crack(2200, 0.9, 0.75); tone('sine', 110, 26, 0.7, 0.7); },
+      punch() { crack(900, 0.1, 0.38); tone('sine', 170, 60, 0.11, 0.35); },
+      down() { if (performance.now() - lastDown < 40) return; lastDown = performance.now(); tone('square', 190, 60, 0.16, 0.05); },
+      clank() { if (performance.now() - lastClank < 60) return; lastClank = performance.now(); crack(3800, 0.05, 0.07, 'bandpass'); },
+      pick() { crack(2600, 0.05, 0.14, 'bandpass'); crack(3400, 0.05, 0.16, 'bandpass', 0.1); tone('triangle', 520, 780, 0.12, 0.12, 0.05); },
+      heal() { [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.16, 0.13, i * 0.07)); },
+      siren() { [0, 0.5].forEach((w) => { tone('sawtooth', 620, 1180, 0.25, 0.035, w); tone('sawtooth', 1180, 620, 0.25, 0.035, w + 0.25); }); },
+      choose() { tone('square', 330, 440, 0.06, 0.05); },
+      go() { crack(2600, 0.05, 0.2, 'bandpass'); crack(3600, 0.06, 0.24, 'bandpass', 0.12); },
+      over() { tone('triangle', 330, 70, 0.9, 0.3); },
+    };
+
+    /* ----- The letters of the terminal are shot down ----- */
+
+    function arrive() {
+      const width = root.clientWidth; const height = root.clientHeight; const sharp = Math.min(devicePixelRatio || 1, 2);
+      fall.width = width * sharp; fall.height = height * sharp;
+      const ink = fall.getContext('2d');
+      const parts = letters.map((l, i) => ({ ...l, wait: l.x / width * 420 + chance(i) * 130, vx: (chance(i + 90) - 0.5) * 260, vy: -chance(i + 180) * 260, spin: (chance(i + 270) - 0.5) * 9 }));
+      const begin = performance.now(); let fired = 0;
+      return new Promise((done) => {
+        (function frame(now) {
+          if (state === 'over') { done(); return; }
+          const ms = Math.max(0, now - begin);
+          while (fired < 6 && ms > fired * 80) { fired++; sound.smg(); }
+          ink.setTransform(sharp, 0, 0, sharp, 0, 0);
+          ink.clearRect(0, 0, width, height);
+          root.style.backgroundColor = `rgb(0 0 0 / ${ease(ms / 700)})`;
+          canvas.style.opacity = Math.floor(ease((ms - 650) / 600) * 6) / 6;
+          for (const p of parts) {
+            const t = Math.max(0, ms - p.wait) / 1000;
+            const y = p.y + p.vy * t + 900 * t * t;
+            if (y > height + 30) continue;
+            ink.save(); ink.translate(p.x + p.vx * t, y); ink.rotate(p.spin * t);
+            ink.font = p.font; ink.fillStyle = t > 0 && t < 0.07 ? '#ffffff' : p.color; ink.fillText(p.text, 0, 0); ink.restore();
+          }
+          if (ms > 1450) { ink.clearRect(0, 0, width, height); done(); } else requestAnimationFrame(frame);
+        })(begin);
+      });
+    }
+
+    /* ----- Run ----- */
+
+    let shown = null;
+    const say = (what) => { if (what !== shown) { shown = what; words.textContent = what; } };
+    const how = () => (touch ? 'Left thumb moves, right thumb shoots. You shoot where you look.' : 'Arrows move, Space shoots where you look. P pauses.');
+
+    let before = performance.now();
+    function loop(now) {
+      if (state === 'over') return;
+      requestAnimationFrame(loop);
+      const dt = clamp((now - before) / 1000, 0, 0.05);
+      before = now;
+      tick(dt, now / 1000);
+    }
+    function tick(dt, now) {
+      since += dt;
+      if (state === 'paused') { draw(now); return; }
+      if (state === 'choose') say(touch ? 'Tap an outfit, tap it again to start.' : 'Left and right arrows choose, Space starts.');
+      if (state === 'playing') { advance(dt); say(time < 6 ? how() : hero.weapon === 'grenade' ? (touch ? 'One throw. It flies where you look.' : 'One throw. Space throws it where you look.') : ''); }
+      if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
+      if (state !== 'over') draw(now);
+    }
+
+    function play() {
+      if (state !== 'choose' || since < 0.25) return;
+      try { localStorage.setItem('sosa-outfit', outfit); } catch { /* private window */ }
+      sound.go();
+      reset();
+      state = 'playing'; since = 0; held.clear(); firing = false;
+    }
+    function pick(i) { if (i !== outfit) { outfit = i; since = 0.3; sound.choose(); } }
+    function again() { if (state === 'dead' && since > 0.9) { state = 'choose'; since = 0; firing = false; } }
+    function pause() {
+      if (state !== 'playing') return;
+      state = 'paused'; held.clear(); firing = false; trigger = null; stick.id = null; stick.dx = stick.dy = 0;
+      music.pause();
+      say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape ends the game.');
+    }
+    function resume() {
+      if (state !== 'paused') return;
+      state = 'playing'; before = performance.now();
+      wake(); playMusic();
+    }
+
+    function finish() {
+      if (state === 'over') return;
+      if (state === 'playing' || state === 'paused') finishRound();
+      state = 'over';
+      music.pause(); music.removeAttribute('src'); music.load();
+      removeEventListener('keydown', key, true); removeEventListener('keyup', keyUp, true);
+      removeEventListener('resize', resize); removeEventListener('blur', pause);
+      document.removeEventListener('visibilitychange', hidden);
+      if (audio) audio.close().catch(() => {});
+      const leave = () => { root.remove(); document.documentElement.classList.remove('playing'); onEnd(best ? { ...best, record } : null); };
+      if (calm || !root.animate) { leave(); return; }
+      root.animate({ opacity: [1, 0] }, { duration: 320, easing: 'steps(6)', fill: 'forwards' }).finished.then(leave, leave);
+    }
+
+    function key(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
+      if (e.target === close && (e.key === 'Enter' || e.key === ' ')) return;
+      e.preventDefault();
+      wake();
+      touch = false;
+      const go = KEYS[e.code] || KEYS[e.key]; const fires = e.key === ' ' || e.key === 'Enter';
+      if (state === 'playing') {
+        if (go) held.add(go); else if (fires) firing = true; else if (e.code === 'KeyP' && !e.repeat) pause();
+        return;
+      }
+      if (e.repeat) return;
+      if (state === 'choose') { if (go === 'left') pick(0); else if (go === 'right') pick(OUTFITS.length - 1); else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'dead' && fires) again();
+    }
+    function keyUp(e) {
+      const go = KEYS[e.code] || KEYS[e.key];
+      if (go) held.delete(go);
+      if (e.key === ' ' || e.key === 'Enter') firing = false;
+    }
+
+    const place = (e) => { const box1 = root.getBoundingClientRect(); return [e.clientX - box1.left, e.clientY - box1.top]; };
+    function lean(x, y) {
+      const reach = 17 * scale; let dx = (x - stick.x) / reach; let dy = (y - stick.y) / reach; const l = Math.hypot(dx, dy);
+      if (l > 1) {
+        // The stick follows a thumb that slides too far
+        stick.x += (dx - dx / l) * reach * 0.6; stick.y += (dy - dy / l) * reach * 0.6;
+        dx /= l; dy /= l;
+      }
+      if (l < 0.2) dx = dy = 0;
+      stick.dx = dx; stick.dy = dy;
+    }
+    function pointerDown(e) {
+      if (e.target === close) return;
+      e.preventDefault();
+      touch = e.pointerType !== 'mouse';
+      const [x, y] = place(e);
+      if (state === 'choose') {
+        const i = cards.findIndex((c) => x / scale >= c.x && x / scale < c.x + c.w && y / scale >= c.y && y / scale < c.y + c.h);
+        if (i >= 0) { if (i === outfit) play(); else pick(i); }
+      } else if (state === 'paused') resume();
+      else if (state === 'dead') again();
+      else if (state === 'playing') {
+        if (!touch) { if (e.button === 0) trigger = e.pointerId; } else if (x > root.clientWidth * 0.55) { trigger = e.pointerId; } else if (stick.id === null) { stick.id = e.pointerId; stick.x = x; stick.y = y; stick.dx = stick.dy = 0; }
+        try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
+      }
+    }
+    function pointerUp(e) {
+      wake();
+      if (e.pointerId === trigger) trigger = null;
+      if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
+    }
+    const hidden = () => { if (document.hidden) { pause(); music.pause(); } else if (state !== 'paused' && wantMusic) playMusic(); };
+    addEventListener('keydown', key, true); addEventListener('keyup', keyUp, true);
+    addEventListener('resize', resize); addEventListener('blur', pause);
+    document.addEventListener('visibilitychange', hidden);
+    root.addEventListener('pointerdown', pointerDown);
+    root.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) lean(...place(e)); });
+    root.addEventListener('pointerup', pointerUp); root.addEventListener('pointercancel', pointerUp);
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+    root.addEventListener('click', (e) => { e.stopPropagation(); wake(); });
+    close.addEventListener('click', finish);
+
+    resize();
+    canvas.style.opacity = 0;
+    playMusic();
+    (async () => {
+      // The street is painted while the terminal is still there.
+      await makeStreet();
+      if (state === 'over') return;
+      if (onReady) onReady();
+      reset();
+      if (!calm && letters.length) await arrive();
+      canvas.style.opacity = 1;
+      root.style.backgroundColor = '#000';
+      if (state === 'over') return;
+      state = 'choose'; since = 0;
+      before = performance.now();
+      requestAnimationFrame(loop);
+      // The pictures of the Opps are made ahead, a few at a time, so that the game does not stutter later.
+      const jobs = [];
+      for (let who = 0; who < SNITCHES.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('snitch', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
+      for (let who = 0; who < POLICE.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('police', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
+      PROPS.forEach((p) => jobs.unshift(() => propPicture(p)));
+      (function work() {
+        if (state === 'over') return;
+        const until = performance.now() + 5;
+        while (jobs.length && performance.now() < until) jobs.shift()();
+        if (jobs.length) setTimeout(work, 12);
+      })();
+    })();
+
+    return {
+      finish, pause, resume, play, pick, tick, sound, state: () => state, held, music,
+      fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time, track: () => playingTrack,
+      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, ways: way, wayFrom, free, blocked, cellOf,
+      info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
+    };
+  };
+})();

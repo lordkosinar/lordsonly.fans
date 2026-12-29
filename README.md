@@ -19,9 +19,12 @@ Príkazy konzoly a `help` si názvy berú zo zoznamu samy, ostatné príkazy sú
 
 V `docs/index.html` a `docs/404.html` zmeňte aj číslo za `?v=` pri tomto súbore, stačí akékoľvek nové. Prehliadač si súbory pamätá 10 minút a bez toho by k novej stránke použil starý skript, takže by nešli nové príkazy.
 
-## Minihra
+## Minihry
 
-Príkaz `game juelz` spustí jazdu po Harleme. Celá je v `docs/juelz.js` a načíta sa až pri prvom spustení spolu s beatom `docs/juelz.mp3`. Hlasitosť je v `MUSIC`, tempo v `BPM`, dĺžka jazdy v `LENGTH`, hodnoty vecí vo `VALUES`. Po zmene `juelz.js` zmeňte číslo v `GAME` v `docs/site.js` a potom aj `?v=` pri `site.js`.
+Príkaz `games` ich vypíše. Každá je v jednom súbore a načíta sa až pri prvom spustení. Po zmene súboru hry zmeňte číslo za jej `?v=` v `docs/site.js` a potom aj `?v=` pri `site.js`.
+
+- `game juelz`: jazda po Harleme, `docs/juelz.js` a beat `docs/juelz.mp3`. Hlasitosť je v `MUSIC`, tempo v `BPM`, dĺžka jazdy v `LENGTH`, hodnoty vecí vo `VALUES`.
+- `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa3.mp3` v náhodnom poradí (zoznam `TRACKS`), stíšené sú už v súboroch. Zbrane sú vo `WEAPONS`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, pribúdanie Opps vo funkciách `spawn` a `enter`.
 
 ## Doména
 

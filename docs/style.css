@@ -139,7 +139,7 @@ footer p { width: fit-content; }
 /* iOS zooms the page into fields smaller than 16px */
 @media (pointer: coarse) { #command { font-size: 16px; } }
 
-/* ---------- The game behind "game juelz" ---------- */
+/* ---------- The games ---------- */
 
 .playing, .playing body { overflow: hidden; }
 .terminal.gone { visibility: hidden; }
@@ -176,3 +176,7 @@ footer p { width: fit-content; }
   text-shadow: 0 0 4px #000;
   cursor: pointer;
 }
+/* Sosa 2 draws its own numbers and buttons, it only needs to know the edges of the screen. */
+#game.sosa { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (pointer: coarse) and (orientation: portrait) { #game.sosa #game-words { bottom: calc(max(0.6rem, env(safe-area-inset-bottom)) + 8.5rem); } }
+@media (pointer: coarse) and (orientation: landscape) { #game.sosa #game-words { width: 32ch; } }

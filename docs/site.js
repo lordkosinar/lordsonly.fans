@@ -295,7 +295,7 @@ function go(typed, what, href) {
   location.href = href;
 }
 
-/* ---------- The game ---------- */
+/* ---------- The games ---------- */
 
 // Every visible letter of the terminal with its place, the game blows them away.
 function visibleLetters() {
@@ -320,22 +320,23 @@ function visibleLetters() {
   return found;
 }
 
-const GAME = 'juelz.js?v=1';
-let gameFile = null;
-function loadGame() {
-  if (window.uptownCruise) return Promise.resolve();
-  gameFile = gameFile || new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = GAME;
-    script.onload = resolve;
-    script.onerror = () => { gameFile = null; script.remove(); reject(new Error('the game did not load, check the connection')); };
-    document.head.appendChild(script);
-  });
-  return gameFile;
+const gameFiles = new Map();
+function loadGame(file) {
+  if (!gameFiles.has(file)) {
+    gameFiles.set(file, new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = file;
+      script.onload = resolve;
+      script.onerror = () => { gameFiles.delete(file); script.remove(); reject(new Error('the game did not load, check the connection')); };
+      document.head.appendChild(script);
+    }));
+  }
+  return gameFiles.get(file);
 }
 
 let gameOn = false;
-async function gameJuelz() {
+// begin gets the settings and starts the game, ended prints its result.
+async function playGame(command, file, begin, ended) {
   if (gameOn) return;
   gameOn = true;
   const terminal = document.querySelector('.terminal');
@@ -347,12 +348,11 @@ async function gameJuelz() {
     audio.resume().catch(() => {});
   } catch { /* the game is silent */ }
   try {
-    await loadGame();
+    await loadGame(file);
     const letters = visibleLetters();
     input.blur();
-    window.uptownCruise({
+    begin({
       audio,
-      music: window.JUELZ_BEAT || 'juelz.mp3',
       calm: calm(),
       letters,
       onReady() { terminal.inert = true; terminal.classList.add('gone'); rain.pause(); },
@@ -361,15 +361,38 @@ async function gameJuelz() {
         terminal.inert = false;
         terminal.classList.remove('gone');
         if (rained) rain.play();
-        parked(result);
+        ended(result);
         if (mouse.matches) input.focus({ preventScroll: true });
       },
     });
   } catch (error) {
     gameOn = false;
     if (audio) audio.close().catch(() => {});
-    print('game juelz', [line(error.message)]);
+    print(command, [line(error.message)]);
   }
+}
+function playAgain(command) {
+  const again = button(command);
+  again.textContent = 'play again';
+  return row('', again);
+}
+
+const gameJuelz = () => playGame('game juelz', 'juelz.js?v=1', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
+const gameSosa = () => playGame('game sosa', 'sosa.js?v=1', (settings) => window.sosaChiraq(settings), survived);
+
+function survived(result) {
+  if (!result) { print('game sosa', [line('You left before the Opps came.'), playAgain('game sosa')]); return; }
+  const { points, seconds, snitches, police, record, isRecord } = result;
+  const number = (n) => n.toLocaleString('en-US');
+  print('game sosa', [
+    line('Sosa 2: Chiraq. Your best round:'),
+    row('score', number(points)),
+    row('survived', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`),
+    row('snitches', number(snitches)),
+    row('police', number(police)),
+    row('your record', isRecord ? `${number(record)}, new` : number(record)),
+    playAgain('game sosa'),
+  ]);
 }
 
 function parked({ money, bags, bling, best, whole, lives }) {
@@ -379,8 +402,6 @@ function parked({ money, bags, bling, best, whole, lives }) {
     record = Number(localStorage.getItem('cruise')) || 0;
     if (money > record) localStorage.setItem('cruise', money);
   } catch { /* private window: no record */ }
-  const again = button('game juelz');
-  again.textContent = 'play again';
   print('game juelz', [
     line(whole ? 'Parked uptown. There was never any police.' : lives ? 'You left before the ride was over.' : 'The ladies had the right of way.'),
     row('collected', dollars(money)),
@@ -388,7 +409,7 @@ function parked({ money, bags, bling, best, whole, lives }) {
     row('bling', String(bling)),
     row('best streak', String(best)),
     row('your record', money > record ? `${dollars(money)}, new` : dollars(record)),
-    row('', again),
+    playAgain('game juelz'),
   ]);
 }
 
@@ -415,6 +436,8 @@ const commands = [
     } catch { print('share', [line(address)]); }
   }],
   ['game juelz', 'drive the double R with Juelz through Harlem', gameJuelz],
+  ['game sosa', 'Sosa 2: Chiraq, hold out against the Opps on O Block', gameSosa],
+  ['games', 'list the games', () => print('games', commands.filter(([name]) => name.startsWith('game ')).map(([name, text]) => row(button(name), text)))],
   ['rain', 'stop or start the rain', () => { setRain(!rain.running); print('rain', [line(rain.running ? 'The rain is on.' : 'The rain is off.')]); }],
   ['clear', 'clean the screen', () => { log.textContent = ''; scrollTo(0, 0); rain.measureText(); }],
   ['help', 'show this list', () => print('help', [
@@ -423,7 +446,7 @@ const commands = [
     line('The up and down arrows choose an app, Enter shows it.', 'quiet'),
   ])],
 ];
-const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github'], ['game', 'game juelz'], ['games', 'game juelz'], ['juelz', 'game juelz']]);
+const OTHER_NAMES = new Map([['?', 'help'], ['ls', 'apps'], ['mail', 'email'], ['ig', 'instagram'], ['cls', 'clear'], ['source', 'github'], ['game', 'games'], ['juelz', 'game juelz'], ['sosa', 'game sosa'], ['chiraq', 'game sosa']]);
 
 // A command that breaks says so on the screen, otherwise it would only look dead.
 function run(typed) {
