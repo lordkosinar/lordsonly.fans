@@ -9,20 +9,32 @@
   into a pixel picture with few colors, like the swords on the front page, and then only the pictures are drawn.
 */
 window.sosaChiraq = (() => {
-  const TRACKS = ['sosa1.mp3', 'sosa2.mp3', 'sosa3.mp3'];   // played in a random order, already mixed quiet
+  // [file, seconds]: played in a random order, already mixed quiet. All are mp3 with a constant 128 kbit/s.
+  const TRACKS = [['sosa1.mp3', 210], ['sosa2.mp3', 212], ['sosa3.mp3', 180]];
+  const PART = [75, 90];           // seconds of a track before the next one takes over
+  const FADE = 4;                  // seconds in which one goes over into the other
 
   // wait: seconds between shots, spread: radians to each side, ammo: shots in a found weapon
   const WEAPONS = {
     glock: { name: 'GLOCK', wait: 0.36, damage: 1, pellets: 1, spread: 0.02, speed: 430, reach: 240, ammo: Infinity, kick: 1 },
-    smg: { name: 'SMG', wait: 0.075, damage: 0.75, pellets: 1, spread: 0.1, speed: 480, reach: 240, ammo: 90, kick: 1 },
-    shotgun: { name: 'SHOTGUN', wait: 0.78, damage: 1.3, pellets: 8, spread: 0.42, speed: 460, reach: 135, ammo: 16, kick: 3 },
+    uzi: { name: 'UZI', wait: 0.075, damage: 0.75, pellets: 1, spread: 0.1, speed: 480, reach: 240, ammo: 90, kick: 1 },
+    shotgun: { name: 'SHOTGUN', wait: 0.78, damage: 1.43, pellets: 8, spread: 0.42, speed: 460, reach: 135, ammo: 16, kick: 3 },
     grenade: { name: 'GRENADE', wait: 0.4, ammo: 1 },
   };
   const BLAST = { reach: 62, damage: 8 };
   const POTION = 35;               // health in one potion, the full health is 100
   const POINTS = { snitch: 100, police: 250, second: 10 };
   const PLAYER_SPEED = 84;         // pixels in a second
-  const AIM_HELP = 0.36;           // radians: a shot turns to an Opp who is almost in front of you
+  /*
+    A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
+    Arrows know only 8 directions, so they get more help than the stick, the most of it up and down.
+  */
+  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 } };
+  // How the Opps come: 30 seconds of pressure, then 10 seconds to breathe
+  const WAVE = { length: 40, pressure: 30, calm: 3 };
+  const most = (time) => Math.floor(Math.min(34, 8 + time * 0.11));                // Opps on the street at once
+  const snitchWait = (time) => Math.max(0.75, 1.9 - time * 0.0045) * (time % WAVE.length < WAVE.pressure ? 1 : WAVE.calm);
+  const squad = (time) => (time < 120 ? 1 : time < 270 ? 2 : 3);                   // police in one arrival
 
   const WORLD = { w: 1120, h: 760 };
   const TILT = 0.68;               // how much we look from above: 0 from the side, 1.57 straight down
@@ -370,7 +382,10 @@ window.sosaChiraq = (() => {
   function weapon(kind, [x, y, z]) {
     const at = (a, b, c) => [x + a, y + b, z + c];
     if (kind === 'glock') return [box(at(2.2, 0, 1.5), [3.4, 0.75, 1], C.steel), box(at(0, 0, 0), [0.9, 0.7, 1.7], C.steel)];
-    if (kind === 'smg') return [box(at(3, 0, 1.6), [4.6, 0.95, 1.4], C.steel), box(at(3.2, 0, -1.2), [0.8, 0.7, 2.6], C.black), box(at(8.4, 0, 1.8), [1.6, 0.5, 0.5], C.steel), box(at(-3, 0, 1.4), [2, 0.5, 0.9], C.black)];
+    if (kind === 'uzi') {
+      return [box(at(1.8, 0, 1.9), [4.6, 1.05, 1.35], C.steel), box(at(7.2, 0, 1.9), [1.4, 0.5, 0.5], C.steel), box(at(0.8, 0, -1.8), [0.95, 0.8, 3.2], C.black),
+        box(at(1.4, 0, 3.5), [0.6, 0.5, 0.4], C.steel), tube(at(-2.8, 0, 2.2), at(-5.6, 0, 0.4), 0.45, C.steel)];
+    }
     if (kind === 'shotgun') return [tube(at(1, 0, 1.6), at(14, 0, 1.9), 0.85, C.steel), box(at(6.4, 0, 0.7), [2.4, 1.1, 1], C.wood), box(at(-2.6, 0, 0.8), [3, 0.8, 1.3], C.wood), box(at(1.4, 0, 1.4), [1.8, 0.9, 1.2], C.steel)];
     return [ball(at(0, 0, 2.2), [2.1, 2.1, 2.5], C.olive, (q) => (Math.abs(q[2] % 1.5) < 0.3 ? flat(C.olive, -0.25) : undefined)), box(at(0, 0, 5), [0.8, 0.8, 0.7], C.steel), tube(at(1, 0, 5), at(2.4, 0, 2.6), 0.5, C.steel)];
   }
@@ -862,12 +877,12 @@ window.sosaChiraq = (() => {
     try { record = Number(localStorage.getItem('sosa')) || 0; } catch { /* private window */ }
 
     function reset() {
-      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0 };
+      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null };
       opps = []; shots = []; bombs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, police: 20, ways: 0, second: 1, grenade: 18, gift: 9 };
+      clock = { snitch: 0.6, police: 25, ways: 0, second: 1, grenade: 18, gift: 9 };
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       marks.drawImage(street, 0, 0);
       findWays(hero.x, hero.y);
@@ -877,7 +892,7 @@ window.sosaChiraq = (() => {
 
     const held = new Set();
     let firing = false;
-    const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
+    const stick = { id: null, dx: 0, dy: 0 };      // it stays in its place, only the knob moves
     let trigger = null;            // the finger on the button
 
     const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
@@ -908,7 +923,7 @@ window.sosaChiraq = (() => {
     function enter(kind, at = gate()) {
       const hard = clamp(time / 240);
       const police = kind === 'police';
-      const life = police ? 3 + (time > 150 ? 1 : 0) : 2 + (time > 120 && Math.random() < 0.5 ? 1 : 0) + (time > 260 ? 1 : 0);
+      const life = police ? (time > 240 ? 4 : 3) : 2 + (Math.random() < (time > 300 ? 0.6 : time > 180 ? 0.3 : 0) ? 1 : 0);
       opps.push({
         kind, who: Math.floor(Math.random() * (police ? POLICE : SNITCHES).length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
         speed: police ? mix(70, 80, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
@@ -918,26 +933,28 @@ window.sosaChiraq = (() => {
 
     function spawn(dt) {
       clock.snitch -= dt;
-      const most = Math.min(66, 7 + time * 0.24);
+      const room = most(time) - opps.length;
       if (clock.snitch <= 0) {
-        if (opps.length < most) enter('snitch');
-        clock.snitch = Math.max(0.3, 1.75 - time * 0.0075) * between(0.7, 1.3);
+        if (room > 0) enter('snitch');
+        clock.snitch = snitchWait(time) * between(0.7, 1.3);
       }
       clock.police -= dt;
       if (clock.police <= 0) {
         const at = gate();
-        const count = Math.min(5, 1 + Math.floor(time / 65));
+        const count = Math.min(squad(time), most(time) - opps.length);
+        clock.police = count > 0 ? between(24, 30) : 4;
         for (let i = 0; i < count; i++) enter('police', [at[0] + (i % 2) * 12, at[1] + i * 9]);
-        siren = 2.6;
-        float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2);
-        sound.siren();
-        clock.police = Math.max(9, 21 - time * 0.04) * between(0.85, 1.2);
+        if (count > 0) {
+          siren = 2.6;
+          float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2);
+          sound.siren();
+        }
       }
       // Sometimes something lies on the street
       clock.grenade -= dt;
       if (clock.grenade <= 0) { lay('grenade'); clock.grenade = between(26, 40); }
       clock.gift -= dt;
-      if (clock.gift <= 0) { lay(any(['smg', 'shotgun', 'potion'])); clock.gift = between(24, 34); }
+      if (clock.gift <= 0) { lay(any(['uzi', 'shotgun', 'potion'])); clock.gift = between(24, 34); }
     }
     function lay(kind) {
       for (let i = 0; i < 40; i++) {
@@ -950,8 +967,8 @@ window.sosaChiraq = (() => {
     function drop(opp) {
       const luck = Math.random();
       const need = hero.health < 40 ? 0.05 : 0;
-      const [potion, smg, shotgun, grenade] = [0.075 + need, 0.045, 0.045, 0.02];
-      const kind = luck < potion ? 'potion' : luck < potion + smg ? 'smg' : luck < potion + smg + shotgun ? 'shotgun' : luck < potion + smg + shotgun + grenade ? 'grenade' : null;
+      const [potion, uzi, shotgun, grenade] = [0.075 + need, 0.045, 0.045, 0.02];
+      const kind = luck < potion ? 'potion' : luck < potion + uzi ? 'uzi' : luck < potion + uzi + shotgun ? 'shotgun' : luck < potion + uzi + shotgun + grenade ? 'grenade' : null;
       // What falls outside of the street could not be reached.
       if (kind) drops.push({ kind, x: clamp(opp.x, 14, WORLD.w - 14), y: clamp(opp.y, WALL + 10, 706), age: 0, life: 14 });
     }
@@ -975,15 +992,20 @@ window.sosaChiraq = (() => {
 
     // The nearest Opp who is almost in the way of the shot
     function aim() {
-      let angle = hero.angle; let bestOff = 1e9;
-      const reach = (WEAPONS[hero.weapon].reach || 150) * 0.95;
+      let angle = hero.angle; let least = 1e9;
+      const reach = (WEAPONS[hero.weapon].reach || 150) * 0.97;
+      const help = stick.id === null && !touch ? AIM.keys : AIM.stick;
+      const cone = help.angle + help.upright * Math.abs(Math.sin(hero.angle));
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
         if (d > reach || d < 1 || !seen(o.x, o.y, 0)) continue;
         const a = Math.atan2(dy, dx); const off = Math.abs(turn(hero.angle, a));
-        const wideness = AIM_HELP + (d < 26 ? 0.4 : 0);
-        if (off < wideness && off * 60 + d * 0.4 < bestOff && free(hero.x, hero.y, o.x, o.y) === 1) { bestOff = off * 60 + d * 0.4; angle = a; }
+        // Close ones stand far to the side even when they are nearly in front, so they count by pixels too.
+        if (off > cone && !(off < 1.4 && Math.sin(off) * d < help.beside)) continue;
+        const cost = d + off * 45 - (o === hero.target ? 18 : 0);      // stays with the same one for a while
+        if (cost < least && free(hero.x, hero.y, o.x, o.y) === 1) { least = cost; angle = a; hero.next = o; }
       }
+      hero.target = least < 1e9 ? hero.next : null;
       return angle;
     }
     function shoot() {
@@ -998,7 +1020,7 @@ window.sosaChiraq = (() => {
         sound.throwing();
         return;
       }
-      hero.shot = angle; hero.kick = 0.09;
+      hero.shot = angle; hero.kick = 0.09; hero.look = 0.3;
       for (let i = 0; i < w.pellets; i++) {
         const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
         shots.push({ x: hero.x, y: hero.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true });
@@ -1074,7 +1096,7 @@ window.sosaChiraq = (() => {
         }
         hero.x = clamp(hero.x, 9, WORLD.w - 9); hero.y = clamp(hero.y, WALL + 6, 712);
         push(hero, 6);
-        hero.wait -= dt; hero.hurt -= dt; hero.kick -= dt;
+        hero.wait -= dt; hero.hurt -= dt; hero.kick -= dt; hero.look -= dt;
         if ((firing || trigger !== null) && hero.wait <= 0) shoot();
       }
       siren = Math.max(0, siren - dt);
@@ -1183,7 +1205,7 @@ window.sosaChiraq = (() => {
       const parts = kind === 'potion' ? MODELS.potion() : weapon(kind, kind === 'shotgun' ? [-5, 0, 6] : kind === 'grenade' ? [0, 0, 3] : [-3, 0, 6]);
       return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: kind === 'glock' ? 1.7 : kind === 'potion' ? 0.95 : kind === 'grenade' ? 1.5 : 1.3, tilt: 0.25 });
     });
-    const ITEM_LIGHT = { potion: '#ff4a6a', smg: '#ffcf3f', shotgun: '#ffcf3f', grenade: '#6cff7a' };
+    const ITEM_LIGHT = { potion: '#ff4a6a', uzi: '#ffcf3f', shotgun: '#ffcf3f', grenade: '#6cff7a' };
 
     function scene(now) {
       const jolt = shake > 0 ? [Math.round(between(-shake, shake) * 0.5), Math.round(between(-shake, shake) * 0.5)] : [0, 0];
@@ -1261,12 +1283,12 @@ window.sosaChiraq = (() => {
         return;
       }
       pen.drawImage(shadow, x - 11, y - 6);
-      const angle = hero.kick > 0 && hero.shot !== undefined ? hero.shot : hero.angle;
+      const angle = hero.look > 0 ? hero.shot : hero.angle;       // he looks where he shoots
       const back = hero.kick > 0.04 ? 1 : 0;
       const hx = x - Math.round(Math.cos(angle) * back); const hy = y - Math.round(Math.sin(angle) * back);
       const picture = heroPicture(outfit, angle, hero.moving ? Math.floor(hero.step) % STEPS : -1, hero.weapon);
       const flash = hero.kick > 0.045 && hero.weapon !== 'grenade';
-      const long = hero.weapon === 'shotgun' ? 20 : hero.weapon === 'smg' ? 16 : 17;
+      const long = hero.weapon === 'shotgun' ? 20 : hero.weapon === 'uzi' ? 15 : 17;
       const fx = Math.round(hx + Math.cos(angle) * long - Math.sin(angle) * 2.6); const fy = Math.round(hy + (Math.sin(angle) * long + Math.cos(angle) * 2.6) * SQUASH - 15);
       const muzzle = () => {
         pen.drawImage(glow(22, '#ffb84a'), fx - 22, fy - 16);
@@ -1323,7 +1345,8 @@ window.sosaChiraq = (() => {
       if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
     }
 
-    const home = () => ({ x: 40 + inset[3], y: H - 46 - inset[2] });
+    const STICK = 32;
+    const home = () => ({ x: 42 + inset[3], y: H - 48 - inset[2] });
     const button = () => ({ x: W - 38 - inset[1], y: H - 46 - inset[2], r: 24 });
     function disc(x, y, r, colors) {
       for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { pen.fillStyle = d > r - 1.6 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; pen.fillRect(x + i, y + j, 1, 1); } }
@@ -1331,10 +1354,10 @@ window.sosaChiraq = (() => {
     const discPicture = (r, colors) => once(`disc${r}${colors}`, () => { const s = sheet(r * 2 + 1, r * 2 + 1); const old = pen; const ink = s.getContext('2d'); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { ink.fillStyle = d > r - 1.7 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; ink.fillRect(r + i, r + j, 1, 1); } } return old && s; });
     function controls() {
       if (!touch) return;
-      const h = stick.id === null ? home() : { x: Math.round(stick.x / scale), y: Math.round(stick.y / scale) };
+      const h = home();
       pen.globalAlpha = stick.id === null ? 0.5 : 0.75;
-      pen.drawImage(discPicture(26, ['rgb(20 20 32 / 0.55)', 'rgb(40 42 60 / 0.55)', '#959db0']), h.x - 26, h.y - 26);
-      pen.drawImage(discPicture(11, ['#5b6172', '#959db0', '#0e0f16']), Math.round(h.x + stick.dx * 17) - 11, Math.round(h.y + stick.dy * 17) - 11);
+      pen.drawImage(discPicture(STICK, ['rgb(20 20 32 / 0.55)', 'rgb(40 42 60 / 0.55)', '#959db0']), h.x - STICK, h.y - STICK);
+      pen.drawImage(discPicture(13, ['#5b6172', '#959db0', '#0e0f16']), Math.round(h.x + stick.dx * 20) - 13, Math.round(h.y + stick.dy * 20) - 13);
       const b = button(); const down = trigger !== null;
       pen.globalAlpha = down ? 0.95 : 0.7;
       pen.drawImage(discPicture(24, down ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), b.x - 24, b.y - 24);
@@ -1412,34 +1435,65 @@ window.sosaChiraq = (() => {
 
     /* ----- Sound ----- */
 
-    const music = new Audio();
-    music.preload = 'auto';
+    // Only the needed part of a file is loaded and decoded, a whole track would take too much memory of a phone.
     let queue = [];
-    let playingTrack = null;
-    let wantMusic = false;
-    function nextTrack() {
+    let deck = null;               // the part that is heard: { track, from, start, end, source }
+    let ready = null;              // the part that waits for its turn
+    let loading = false;
+    let failures = 0;
+    function nextTrack(before1) {
       if (!queue.length) {
         queue = TRACKS.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((t) => t[1]);
-        if (queue[0] === playingTrack) queue.push(queue.shift());       // never the same one twice in a row
+        if (queue[0][0] === before1) queue.push(queue.shift());       // never the same one twice in a row
       }
-      playingTrack = queue.shift();
-      music.src = base + playingTrack;
+      return queue.shift();
     }
-    let failures = 0;
-    music.addEventListener('ended', () => { failures = 0; nextTrack(); playMusic(); });
-    music.addEventListener('error', () => { if (++failures < TRACKS.length && state !== 'over') { nextTrack(); playMusic(); } });
+    const RATE = 16000;            // bytes in a second
+    const frameAt = (b, i) => (b[i] === 0xff && (b[i + 1] & 0xfe) === 0xfa && b[i + 2] >> 4 === 9 ? 417 + (b[i + 2] >> 1 & 1) : 0);
+    async function loadPart() {
+      loading = true;
+      try {
+        const [track, seconds] = nextTrack(deck && deck.track);
+        const length = between(...PART);
+        const from = Math.random() < 0.3 ? 0 : between(0, seconds - length - 1);
+        const a = Math.floor(from * RATE); const b = Math.floor((from + length) * RATE);
+        const answer = await fetch(base + track, { headers: { Range: `bytes=${a}-${b}` } });
+        if (!answer.ok) throw new Error('no music');
+        let bytes = new Uint8Array(await answer.arrayBuffer());
+        if (answer.status !== 206) bytes = bytes.subarray(a, b);       // a server that always sends everything
+        let i = 0;
+        while (i < 3000 && !(frameAt(bytes, i) && frameAt(bytes, i + frameAt(bytes, i)))) i++;
+        const buffer = await new Promise((done, failed) => { const p = audio.decodeAudioData(bytes.slice(i < 3000 ? i : 0).buffer, done, failed); if (p) p.catch(failed); });
+        ready = { track, from, buffer };
+        failures = 0;
+      } catch { failures++; }
+      loading = false;
+      turnTable();
+    }
+    const curve = (up) => Float32Array.from({ length: 33 }, (_, i) => Math.sin((up ? i : 32 - i) / 32 * Math.PI / 2));
+    function turnTable() {
+      if (!audio || state === 'over') return;
+      const now = audio.currentTime;
+      if (!ready && !loading && failures < 4 && (!deck || deck.end - now < 25)) loadPart();
+      if (!ready || (deck && now < deck.end - FADE - 1)) return;
+      const { track, from, buffer } = ready;
+      ready = null;
+      const start1 = Math.max(now + 0.05, deck ? deck.end - FADE : 0); const end = start1 + buffer.duration; const rise = deck ? FADE : 1;
+      const source = audio.createBufferSource(); const gain = audio.createGain();
+      source.buffer = buffer;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.setValueCurveAtTime(curve(true), start1, rise);
+      gain.gain.setValueCurveAtTime(curve(false), end - FADE, FADE - 0.05);
+      source.connect(gain); gain.connect(audio.destination);
+      source.start(start1);
+      deck = { track, from, start: start1, end, source, gain };
+    }
+    const table = setInterval(turnTable, 400);
     // Browsers allow sound only after a key or a tap, so this is tried again with each of them.
-    function playMusic() {
-      if (state === 'over' || state === 'paused') return;
-      wantMusic = true;
-      if (!playingTrack) nextTrack();
-      const p = music.play();
-      if (p) p.catch(() => {});
-    }
     function wake() {
       if (audio && audio.state !== 'running' && state !== 'paused' && state !== 'over') audio.resume().catch(() => {});
-      if (wantMusic && music.paused) playMusic();
     }
+    const hush = () => { if (audio && state !== 'over') audio.suspend().catch(() => {}); };
 
     let hiss = null;
     let voices = 0;
@@ -1474,7 +1528,7 @@ window.sosaChiraq = (() => {
     let lastClank = 0; let lastDown = 0;
     const sound = {
       glock() { crack(5200, 0.14, 0.32); tone('triangle', 210, 55, 0.1, 0.3); },
-      smg() { crack(6200, 0.07, 0.2); tone('triangle', 260, 90, 0.05, 0.16); },
+      uzi() { crack(6200, 0.07, 0.2); tone('triangle', 260, 90, 0.05, 0.16); },
       shotgun() { crack(3600, 0.34, 0.5); tone('triangle', 140, 34, 0.24, 0.45); crack(2600, 0.05, 0.1, 'bandpass', 0.36); crack(3200, 0.05, 0.1, 'bandpass', 0.47); },
       throwing() { crack(1400, 0.16, 0.08, 'bandpass'); },
       blast() { crack(2200, 0.9, 0.75); tone('sine', 110, 26, 0.7, 0.7); },
@@ -1501,7 +1555,7 @@ window.sosaChiraq = (() => {
         (function frame(now) {
           if (state === 'over') { done(); return; }
           const ms = Math.max(0, now - begin);
-          while (fired < 6 && ms > fired * 80) { fired++; sound.smg(); }
+          while (fired < 6 && ms > fired * 80) { fired++; sound.uzi(); }
           ink.setTransform(sharp, 0, 0, sharp, 0, 0);
           ink.clearRect(0, 0, width, height);
           root.style.backgroundColor = `rgb(0 0 0 / ${ease(ms / 700)})`;
@@ -1553,20 +1607,20 @@ window.sosaChiraq = (() => {
     function pause() {
       if (state !== 'playing') return;
       state = 'paused'; held.clear(); firing = false; trigger = null; stick.id = null; stick.dx = stick.dy = 0;
-      music.pause();
+      hush();
       say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape ends the game.');
     }
     function resume() {
       if (state !== 'paused') return;
       state = 'playing'; before = performance.now();
-      wake(); playMusic();
+      wake();
     }
 
     function finish() {
       if (state === 'over') return;
       if (state === 'playing' || state === 'paused') finishRound();
       state = 'over';
-      music.pause(); music.removeAttribute('src'); music.load();
+      clearInterval(table);
       removeEventListener('keydown', key, true); removeEventListener('keyup', keyUp, true);
       removeEventListener('resize', resize); removeEventListener('blur', pause);
       document.removeEventListener('visibilitychange', hidden);
@@ -1600,12 +1654,9 @@ window.sosaChiraq = (() => {
 
     const place = (e) => { const box1 = root.getBoundingClientRect(); return [e.clientX - box1.left, e.clientY - box1.top]; };
     function lean(x, y) {
-      const reach = 17 * scale; let dx = (x - stick.x) / reach; let dy = (y - stick.y) / reach; const l = Math.hypot(dx, dy);
-      if (l > 1) {
-        // The stick follows a thumb that slides too far
-        stick.x += (dx - dx / l) * reach * 0.6; stick.y += (dy - dy / l) * reach * 0.6;
-        dx /= l; dy /= l;
-      }
+      const h = home(); const reach = 20 * scale;
+      let dx = (x - h.x * scale) / reach; let dy = (y - h.y * scale) / reach; const l = Math.hypot(dx, dy);
+      if (l > 1) { dx /= l; dy /= l; }
       if (l < 0.2) dx = dy = 0;
       stick.dx = dx; stick.dy = dy;
     }
@@ -1620,7 +1671,7 @@ window.sosaChiraq = (() => {
       } else if (state === 'paused') resume();
       else if (state === 'dead') again();
       else if (state === 'playing') {
-        if (!touch) { if (e.button === 0) trigger = e.pointerId; } else if (x > root.clientWidth * 0.55) { trigger = e.pointerId; } else if (stick.id === null) { stick.id = e.pointerId; stick.x = x; stick.y = y; stick.dx = stick.dy = 0; }
+        if (!touch) { if (e.button === 0) trigger = e.pointerId; } else if (x > root.clientWidth * 0.55) { trigger = e.pointerId; } else if (stick.id === null && Math.hypot(x / scale - home().x, y / scale - home().y) < STICK * 1.7) { stick.id = e.pointerId; lean(x, y); }
         try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
       }
     }
@@ -1629,7 +1680,7 @@ window.sosaChiraq = (() => {
       if (e.pointerId === trigger) trigger = null;
       if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
     }
-    const hidden = () => { if (document.hidden) { pause(); music.pause(); } else if (state !== 'paused' && wantMusic) playMusic(); };
+    const hidden = () => { if (document.hidden) { pause(); hush(); } else wake(); };
     addEventListener('keydown', key, true); addEventListener('keyup', keyUp, true);
     addEventListener('resize', resize); addEventListener('blur', pause);
     document.addEventListener('visibilitychange', hidden);
@@ -1642,7 +1693,7 @@ window.sosaChiraq = (() => {
 
     resize();
     canvas.style.opacity = 0;
-    playMusic();
+    turnTable();
     (async () => {
       // The street is painted while the terminal is still there.
       await makeStreet();
@@ -1670,8 +1721,8 @@ window.sosaChiraq = (() => {
     })();
 
     return {
-      finish, pause, resume, play, pick, tick, sound, state: () => state, held, music,
-      fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time, track: () => playingTrack,
+      finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, audio, deck: () => deck, aim,
+      fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, ways: way, wayFrom, free, blocked, cellOf,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };

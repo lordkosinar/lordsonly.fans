@@ -378,7 +378,7 @@ function playAgain(command) {
 }
 
 const gameJuelz = () => playGame('game juelz', 'juelz.js?v=1', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
-const gameSosa = () => playGame('game sosa', 'sosa.js?v=1', (settings) => window.sosaChiraq(settings), survived);
+const gameSosa = () => playGame('game sosa', 'sosa.js?v=2', (settings) => window.sosaChiraq(settings), survived);
 
 function survived(result) {
   if (!result) { print('game sosa', [line('You left before the Opps came.'), playAgain('game sosa')]); return; }

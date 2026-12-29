@@ -24,7 +24,7 @@ V `docs/index.html` a `docs/404.html` zmeňte aj číslo za `?v=` pri tomto súb
 Príkaz `games` ich vypíše. Každá je v jednom súbore a načíta sa až pri prvom spustení. Po zmene súboru hry zmeňte číslo za jej `?v=` v `docs/site.js` a potom aj `?v=` pri `site.js`.
 
 - `game juelz`: jazda po Harleme, `docs/juelz.js` a beat `docs/juelz.mp3`. Hlasitosť je v `MUSIC`, tempo v `BPM`, dĺžka jazdy v `LENGTH`, hodnoty vecí vo `VALUES`.
-- `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa3.mp3` v náhodnom poradí (zoznam `TRACKS`), stíšené sú už v súboroch. Zbrane sú vo `WEAPONS`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, pribúdanie Opps vo funkciách `spawn` a `enter`.
+- `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa3.mp3` v náhodnom poradí (zoznam `TRACKS`), z každej zaznie časť dlhá `PART` sekúnd, stíšené sú už v súboroch a musia mať stálych 128 kbit/s. Zbrane sú vo `WEAPONS`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, počty a vlny Opps vo `WAVE`, `most`, `snitchWait` a `squad`, pomoc pri mierení v `AIM`.
 
 ## Doména
 
