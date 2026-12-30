@@ -65,7 +65,7 @@ window.sosaChiraq = (() => {
   // All the drugs at once: the player explodes, is healthy again and sober. after: seconds of the sparks behind it
   const GEEKED_OUT = { name: 'FULLY GEEKED OUT', reach: 200, damage: 40, after: 1.4, colors: ['#8ff3ff', '#3df0e0', '#ffffff', '#ffe95a'] };
   const BLAST = { reach: 62, damage: 8 };
-  const POTION = 50;               // health in one potion, the full health is 100
+  const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 7, fein: 4, police: 11, swat: 15 };
   const POINTS = { snitch: 100, fein: 125, police: 250, swat: 500, second: 10 };
   const PLAYER_SPEED = 84;         // pixels in a second
@@ -107,24 +107,24 @@ window.sosaChiraq = (() => {
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, police: 2, swat: 4 };
   const nextLevel = (level) => 8 + level * 4;
-  // share: how often a perk is offered compared with the others
+  // share: how often a perk is offered compared with the others, from: the first level that offers it
   const PERKS = {
     health: { name: 'MORE LIFE', text: '+10% HP UNTIL THE END OF THE ROUND', share: 19, more: 10, color: '#ff4a6a' },
     ammo: { name: 'UNLIMITED AMMO', tag: 'AMMO', text: '10 SECONDS. A GLOCK BECOMES A DUAL GLOCK', share: 17, seconds: 10, color: '#ffcf3f' },
     armor: { name: 'BODY ARMOR', text: 'TAKES THE NEXT 50 DAMAGE', share: 10, takes: 50, color: '#7f9cff' },
     boom: { name: 'EXPLOSIVE AMMO', tag: 'BOOM', text: '5 SECONDS. EVERY BULLET BLOWS UP', share: 15, seconds: 5, reach: 27, more: 1.5, color: '#ff7a2b' },
     vampire: { name: 'VAMPIRIC AMMO', tag: 'VAMPIRE', text: '20 SECONDS. YOUR DAMAGE HEALS YOU', share: 15, seconds: 20, heals: 2, color: '#ff4a55' },
-    minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, seconds: 10, slow: 0.7, color: '#c2c6d2' },
+    minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, from: 11, seconds: 10, slow: 0.7, color: '#c2c6d2' },
     glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS. SWAT STILL COMES', share: 3, seconds: 60, color: '#4a90ff' },
   };
 
   /*
-    Every SKILL_EVERY levels a third card offers one skill. Skills stay until the end of the round, or until they are used up.
+    Every SKILL_EVERY levels the player chooses one of SKILL_CARDS different skills instead of a perk. Skills stay until the end of the round, or until they are used up.
     many: can be taken again and again, next: what every other one adds, most: with this much together it is not offered any more. The others are offered only while the player does not have them.
   */
-  const SKILL_EVERY = 5;
+  const SKILL_EVERY = 5; const SKILL_CARDS = 3;
   const SKILLS = {
     baller: { name: 'BALLER', tag: 'BALLER', text: '+10% DAMAGE', again: '+10% MORE DAMAGE', many: true, more: 0.1, next: 0.1, most: 0.3, color: '#ff9d3b' },
     darker: { name: 'DARKER', tag: 'DARKER', text: '-10% DAMAGE TAKEN', again: 'ANOTHER -5% DAMAGE TAKEN', many: true, more: 0.1, next: 0.05, color: '#8fa8ff' },
@@ -134,6 +134,22 @@ window.sosaChiraq = (() => {
     geeked: { name: 'GEEKED OUT', tag: 'GEEKED', text: 'DRUGS LAST 30% LONGER, A XANNY BAR HEALS 75', more: 1.3, color: '#3df0e0' },
     strapped: { name: 'STRAPPED', tag: 'STRAPPED', text: '30% MORE AMMO IN EVERY WEAPON', again: '+10% MORE AMMO IN EVERY WEAPON', many: true, more: 0.3, next: 0.1, most: 0.5, color: '#ffcf3f' },
     hitman: { name: 'HITMAN', tag: 'HITMAN', text: 'GLOCK, TEC-9 AND DRACO: ONE IN EACH HAND', color: '#ff4a55' },
+  };
+
+  /*
+    What every fit is good for, by its id. takes: part of the damage that hurts, perk and skill: the player starts with it, ammo: more bullets in every weapon,
+    audi: its own seconds and share, gang: so many fits come with Glo Gang, exp: times more experience.
+  */
+  const FITS = {
+    puffer: { text: '10% LESS DAMAGE TAKEN', takes: 0.9 },
+    denim: { text: 'STARTS WITH THE PERK MORE LIFE', perk: 'health' },
+    polo: { text: '+10 AMMO IN EVERY WEAPON', ammo: 10 },
+    white: { text: 'AUDI LASTS 15 SECONDS AND COMES 2X AS OFTEN', audi: { seconds: 15, share: 10 } },
+    black: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
+    slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
+    aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
+    pattern: { text: '25% MORE XP FROM EVERY OPP', exp: 1.25 },
+    religion: { text: 'STARTS WITH THE SKILL HITMAN', skill: 'hitman' },
   };
 
   const WORLD = { w: 1120, h: 760 };
@@ -170,6 +186,7 @@ window.sosaChiraq = (() => {
     cargo: ramp('3a2616 5d3f24 83603a a88050 c79f6c'),
     kicks: ramp('5b0b18 97152a cf2c3f f7696c'),
     denim: ramp('17406e 2467a4 3a90d0 67b6ea a5dafa'),
+    indigo: ramp('0c1830 162c4e 24476f 39628f 6a90b5'),
     jeans: ramp('0e1326 1a2340 2a3860 43568a'),
     white: ramp('8b8aa0 bdbccb e6e5ec ffffff'),
     lit1: ramp('ffcf7a fff0bd ffffff ffffff'),
@@ -340,24 +357,39 @@ window.sosaChiraq = (() => {
     parts.push(ball([0, 0, 16], [4, 5.3, 5], C.puffer, () => flat(C.puffer, -0.4)));
     parts.push(box([0, 0, 11], [3.4, 4.5, 1], C.black));
   }
-  // Light blue denim vest with a raised collar, silver buttons and chest pockets
-  function denimVest(parts) {
-    const cloth = (q, n) => {
-      const front = n[0] > 0.25; const z = q[2]; const side = Math.abs(q[1]);
-      if (front && side < 0.32) return flat(C.denim, -0.3);
-      if (front && q[1] > 0.35 && q[1] < 1.05 && Math.abs(((z + 9) % 2.6) - 1.3) < 0.42) return flat(C.white, 0.2);
-      if (front && side > 1.5 && side < 4.2 && z > 0 && z < 3.3) {
-        if (side < 1.8 || side > 3.9 || z < 0.3 || Math.abs(z - (2.3 - (1.3 - Math.abs(side - 2.85)) * 0.5)) < 0.22) return flat(C.denim, -0.32);
-        if (Math.abs(side - 2.85) < 0.4 && Math.abs(z - 1.35) < 0.4) return flat(C.white, 0.2);
+  // Dark blue denim jacket with thick white seams: a pointed yoke, two pockets with a flap and a horseshoe, copper buttons
+  const seam = (q, low = 0) => flat(C.white, (noise(q[1] * 3 + 7, q[2] * 3) > 0.5 ? 0.1 : -0.12) - low);
+  function denimJacket(parts) {
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const beside = Math.abs(q[1]); const front = n[0] > 0.15;
+      if (z < 11.6) return Math.abs(z - 11.4) < 0.2 ? seam(q) : flat(C.indigo, -0.12);
+      const yoke = 18.3 + Math.abs(beside - 2.5) * 0.45;
+      if (front) {
+        if (beside < 0.5) return beside < 0.36 && Math.abs(((z + 9.2) % 2.7) - 1.3) < 0.42 ? flat(C.steel, 0.6) : flat(C.indigo, -0.08);
+        if (beside < 0.82) return seam(q);
+        if (beside > 1.35 && beside < 4.05 && z > 13.6 && z < 17.5) {
+          const x = beside - 2.7; const flap = 15.9 + Math.abs(x) * 0.5;
+          if (Math.abs(x) > 1.05 && z > 16.7) return flat(C.rust, 0.35);
+          if (Math.abs(x) > 1.08 || z < 13.95 || z > 17.2) return seam(q);
+          if (Math.hypot(x, z - 16.6) < 0.36) return flat(C.steel, 0.65);
+          if (Math.abs(z - flap) < 0.2) return seam(q);
+          if (z < flap && Math.abs(Math.hypot(x, (z - 15.5) * 0.85) - 0.68) < 0.17) return seam(q, 0.08);
+          return flat(C.indigo, z > flap ? 0.05 : -0.08);
+        }
+        if (z < 13.6 && Math.abs(beside - 2.7) < 0.2) return seam(q);
+        if (Math.abs(z - yoke) < 0.2) return seam(q);
+        if (z > yoke && noise(q[1] * 1.7 + 14, z * 1.9) > 0.78) return flat(C.indigo, 0.4);        // worn out on the shoulders
+      } else {
+        if (Math.abs(z - 18.4 - beside * 0.12) < 0.22) return seam(q);
+        if (z < 18.4 && Math.abs(beside - 1.9 - (z - 12) * 0.12) < 0.22) return seam(q);
       }
-      if (front && side > 1.2 && z < -0.4 && Math.abs(side - 2.6 - z * 0.1) < 0.2) return flat(C.denim, -0.25);
-      if (!front && Math.abs(z - 2.6) < 0.25) return flat(C.denim, -0.25);
-      return flat(C.denim, (noise(q[1] * 2 + 40, z * 2) - 0.5) * 0.12 + 0.05);
+      return flat(C.indigo, (z > 18 ? 0.16 : 0.04) + (noise(q[1] * 1.6 + 40, z * 1.4) - 0.5) * 0.14);
     };
-    parts.push(ball([0, 0, 16.2], [4, 5.5, 6.2], C.denim, cloth), ball([0, 0, 13], [3.9, 5.1, 3.2], C.denim, (q, n) => cloth([q[0], q[1], q[2] - 3.2], n)));
-    // Collar, open at the front
-    for (const s of [-1, 1]) parts.push(tube([2.7, s * 1.9, 20.4], [1.5, s * 3.5, 22.8], 0.95, C.denim), tube([1.5, s * 3.5, 22.8], [-2.4, s * 2.4, 22.8], 0.95, C.denim), tube([1.8, s * 3.1, 21], [-2.4, s * 2, 21], 1.1, C.denim));
-    parts.push(tube([-2.4, -2.4, 22.6], [-2.4, 2.4, 22.6], 0.95, C.denim));
+    parts.push(ball([0, 0, 16.2], [4, 5.6, 6.2], C.indigo, cloth(16.2)), ball([0, 0, 12.9], [4, 5.3, 3.2], C.indigo, cloth(12.9)));
+    // Collar with a light edge, open at the front
+    const edge = (q) => (q[2] < -0.45 ? seam(q) : flat(C.indigo, 0.12));
+    for (const s of [-1, 1]) parts.push(tube([3.5, s * 2.3, 19.9], [1.5, s * 3.3, 22.4], 1, C.indigo, edge), tube([1.5, s * 3.3, 22.4], [-2.4, s * 2.3, 22.6], 1, C.indigo, edge));
+    parts.push(tube([-2.4, -2.3, 22.6], [-2.4, 2.3, 22.6], 1, C.indigo, edge));
   }
 
   // Green polo with white stripes on the shoulders and a white band with letters across the chest
@@ -529,16 +561,16 @@ window.sosaChiraq = (() => {
     parts.push(box([0, 0, 11], [3.7, 4.7, 0.9], C.black));
   }
 
-  // need: points in one round that unlock it for good, back: it turns all around, there is something to see on the back
+  // need: points in one round that unlock it for good, what it is good for is in FITS, back: it turns all around, there is something to see on the back
   const OUTFITS = [
     { id: 'puffer', name: 'RED PUFFER', color: '#f0505a', vest: redVest, pants: C.cargo, cargo: true, shoes: C.kicks, sole: true, skin: C.skin, sleeve: C.tee, dreads: true, watch: true },
-    { id: 'denim', name: 'BLUE DENIM', color: '#67b6ea', vest: denimVest, pants: C.jeans, shoes: C.white, skin: C.skin, sleeve: C.tee, trim: true, dreads: true, shades: true, ink: true },
-    { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
-    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', need: 100000, vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
-    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', need: 200000, vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
-    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', need: 300000, vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
-    { id: 'aqua', name: 'AQUA POLO', color: '#35b0bd', need: 450000, vest: aquaPolo, pants: C.tee, shoes: C.gray, laces: C.aqua, skin: C.skin, sleeve: C.aqua, number: true, dreads: true, bangs: true, watch: true },
-    { id: 'pattern', name: 'GUCCI SOSA', color: '#c2b7ae', need: 600000, vest: patternPolo, pants: C.wash, washed: true, shoes: C.white, skin: C.skin, sleeve: C.taupe, cuffs: C.rust, dreads: true, ink: true, watch: C.pearl },
+    { id: 'denim', name: '3HUNNA', color: '#67b6ea', vest: denimJacket, pants: C.jeans, stitched: true, shoes: C.white, skin: C.skin, sleeve: C.indigo, long: true, seams: true, dreads: true, shades: true },
+    { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', need: 50000, vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
+    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', need: 120000, vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
+    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', need: 220000, vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
+    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', need: 350000, vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
+    { id: 'aqua', name: 'AQUA POLO', color: '#35b0bd', need: 500000, vest: aquaPolo, pants: C.tee, shoes: C.gray, laces: C.aqua, skin: C.skin, sleeve: C.aqua, number: true, dreads: true, bangs: true, watch: true },
+    { id: 'pattern', name: 'GUCCI SOSA', color: '#c2b7ae', need: 650000, vest: patternPolo, pants: C.wash, washed: true, shoes: C.white, skin: C.skin, sleeve: C.taupe, cuffs: C.rust, dreads: true, ink: true, watch: C.pearl },
     { id: 'religion', name: 'TRUE RELIGION', color: '#5a9e58', need: 800000, vest: chiefJacket, pants: C.jeans, stitched: true, shoes: C.wheat, boots: true, back: true, skin: C.skin, sleeve: C.leaf, long: true, patches: true, dreads: true, tails: true },
   ];
   const SNITCHES = [
@@ -583,7 +615,8 @@ window.sosaChiraq = (() => {
         return spot > 0.76 ? flat(C.wood, -0.1) : spot > 0.55 ? flat(C.olive, 0.1) : flat(C.camo, spot < 0.2 ? 0.22 : 0);
       } : look.washed ? (q, n) => flat(C.wash, n[0] > 0.5 && Math.abs(q[2]) < 2.4 ? 0.14 : (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.24 - 0.06) : look.stitched ? (q, n, level, shin) => {
         const back = n[0] < -0.25; const upper = !shin; const beside = Math.abs(q[1]);
-        // Thick light seams on the sides
+        // Thick light seams on the sides, on the jeans of the denim jacket in front too
+        if (look.seams && n[0] > 0.2 && Math.abs(Math.abs(q[1]) - 1.15) < 0.17 && (q[1] * s > 0 || upper)) return seam(q, 0.05);
         if (Math.abs(n[1]) > 0.86 && Math.abs(q[0]) < 0.3 && Math.floor(q[2] * 2.2 + 40) % 3) return flat(C.cream, 0);
         if (back && upper && beside < 1.75 && q[2] < 2.1 && q[2] > -1.7) {
           // Back pocket: an edge, a flap with a point, a button and a horseshoe
@@ -645,8 +678,9 @@ window.sosaChiraq = (() => {
       const cuff = shoulder.map((v, i) => mix(v, elbow[i], 0.72));
       if (look.bare) parts.push(tube(shoulder, elbow, 1.35, look.skin, dirty), tube(elbow, hand, 1.2, look.skin, dirty));
       else if (look.long || look.police) {
-        const red = look.patches ? (q, n) => (n[1] * s > 0.3 && Math.hypot(q[0], q[2]) < 1.35 ? flat(C.puffer, noise(q[0] * 3 + 3, q[2] * 3) > 0.55 ? 0.35 : 0) : undefined) : undefined;
-        parts.push(tube(shoulder, elbow, look.patches ? 2.3 : 2, sleeve, red), tube(elbow, hand, look.patches ? 2 : 1.7, sleeve, red));
+        const red = look.patches ? (q, n) => (n[1] * s > 0.3 && Math.hypot(q[0], q[2]) < 1.35 ? flat(C.puffer, noise(q[0] * 3 + 3, q[2] * 3) > 0.55 ? 0.35 : 0) : undefined) : look.seams ? (q, n) => (n[1] * s > 0.3 && Math.abs(q[0]) < 0.3 ? seam(q) : flat(C.indigo, (noise(q[0] * 1.5 + 5, q[2] * 1.5) - 0.5) * 0.14 - 0.06)) : undefined;
+        const end = look.seams ? hand.map((v, i) => mix(elbow[i], v, 0.55)) : hand;
+        parts.push(tube(shoulder, elbow, look.patches ? 2.3 : 2, sleeve, red), tube(elbow, end, look.patches ? 2 : 1.7, sleeve, red));
       }
       else if (look.puffy) {
         const fold = (q, n, level) => (level > 0.7 && ((q[2] + 20) % 2.2) > 1.5 ? flat(C.steel, 0.4) : flat(C.black, Math.abs(((q[2] + 20) % 2.2) - 1.1) < 0.3 ? -0.35 : 0.08));
@@ -655,7 +689,7 @@ window.sosaChiraq = (() => {
         const low = elbow.map((v, i) => mix(v, hand[i], 0.35));
         parts.push(tube(shoulder, elbow, 2.15, sleeve), tube(elbow, low, 1.9, sleeve), tube(low, hand, 1.45, look.skin, inked));
       } else {
-        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.number && s > 0 ? (q, n) => (n[1] > 0.25 && signAt(['111', '..1', '.11', '..1', '111'], (q[0] + 0.9) / 0.6, (1.5 - q[2]) / 0.55) ? flat(C.neon, 0.15) : undefined) : look.cuffs ? (q) => (q[2] < -1.1 ? flat(look.cuffs, -0.1) : flat(C.taupe, (Math.floor(q[0] * 1.3 + 40) + Math.floor(q[2] * 1.3 + 40)) % 2 ? -0.12 : 0.1)) : look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
+        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.number && s > 0 ? (q, n) => (n[1] > 0.25 && signAt(['111', '..1', '.11', '..1', '111'], (q[0] + 0.9) / 0.6, (1.5 - q[2]) / 0.55) ? flat(C.neon, 0.15) : undefined) : look.cuffs ? (q) => (q[2] < -1.1 ? flat(look.cuffs, -0.1) : flat(C.taupe, (Math.floor(q[0] * 1.3 + 40) + Math.floor(q[2] * 1.3 + 40)) % 2 ? -0.12 : 0.1)) : undefined));
         parts.push(tube(cuff, elbow, 1.6, look.skin, inked), tube(elbow, hand, 1.45, look.skin, inked));
       }
       parts.push(ball(hand, look.bare ? [1.4, 1.4, 1.5] : [1.7, 1.6, 1.7], look.skin));
@@ -1247,7 +1281,7 @@ window.sosaChiraq = (() => {
   + 'N 1001 1101 1011 1001 1001|O 111 101 101 101 111|P 110 101 110 100 100|Q 1110 1010 1010 1110 0011|R 110 101 110 101 101|S 111 100 111 001 111|T 111 010 010 010 010|'
   + 'U 101 101 101 101 111|V 101 101 101 101 010|W 10001 10001 10101 11011 10001|X 101 101 010 101 101|Y 101 101 010 010 010|Z 111 001 010 100 111|'
   + '0 111 101 101 101 111|1 01 11 01 01 01|2 110 001 010 100 111|3 110 001 010 001 110|4 101 101 111 001 001|5 111 100 110 001 110|6 011 100 111 101 111|'
-  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|% 101 001 010 100 101')
+  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|> 100 010 001 010 100|_ 000 000 000 000 111|% 101 001 010 100 101')
     .split('|').forEach((s) => { const [sign, ...rows] = s.split(' '); FONT[sign] = rows; });
   const wide = (text, size = 1) => [...text].reduce((w, s) => w + (FONT[s] ? FONT[s][0].length + 1 : 3) * size, -size);
   function write(pen, text, x, y, color, size = 1, shadow = '#0a0912') {
@@ -1435,6 +1469,9 @@ window.sosaChiraq = (() => {
   const TOUCH = () => !matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   return function start({ audio, base = '', calm = false, letters = [], allFits = false, onReady, onEnd }) {
+    // What can be typed in the command menu, by the number that a text makes
+    const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } return 'ALL FITS UNLOCKED'; } };
+    const numberOf = (text) => [...text].reduce((all, sign) => (all * 131 + sign.charCodeAt(0)) % 9999991, 7);
     const root = document.createElement('div');
     root.id = 'game';
     root.className = 'sosa';
@@ -1484,18 +1521,22 @@ window.sosaChiraq = (() => {
     // Most points of one round so far, also of a round that was left: they open the fits.
     let reached = 0;
     try { reached = Math.max(Number(localStorage.getItem('sosa')) || 0, Number(localStorage.getItem('sosa-fits')) || 0); } catch { /* private window */ }
-    const unlocked = (i) => allFits || reached >= (OUTFITS[i].need || 0);
+    let everything = allFits;
+    try { everything = everything || Boolean(localStorage.getItem('sosa-all')); } catch { /* private window */ }
+    const unlocked = (i) => everything || reached >= (OUTFITS[i].need || 0);
     const nextFit = () => OUTFITS.findIndex((_, i) => !unlocked(i));          // -1: all of them are open
     let outfit = 0;
     try { outfit = clamp(Number(localStorage.getItem('sosa-outfit')) || 0, 0, OUTFITS.length - 1); } catch { /* private window */ }
     if (!unlocked(outfit)) outfit = 0;
-    let dressed = 0;               // seconds for which the new fit is announced
+    let opened = null;             // the fit that was unlocked in this round: { fit, left } seconds of its announcement
+    const power = () => FITS[OUTFITS[outfit].id];
+    const audiSeconds = () => (power().audi || PERKS.audi).seconds;
     let hero; let opps; let shots; let bombs; let drops; let bodies; let bits; let floats; let casings;
     let time; let score; let clock; let camera; let shake; let siren; let combo;
-    let friend;                    // the other fit of the perk Glo Gang
+    let friends;                   // the other fits of the perk Glo Gang
     let wave;                      // how many times SWAT came
-    let guest = 1;                 // the fit that comes with Glo Gang
-    const another = () => any(OUTFITS.map((_, i) => i).filter((i) => i !== outfit && unlocked(i)));
+    let guests = [1];              // the fits that come with Glo Gang
+    const another = () => { const all = OUTFITS.map((_, i) => i).filter((i) => i !== outfit && unlocked(i)).sort(() => Math.random() - 0.5); return Array.from({ length: power().gang || 1 }, (_, i) => all[i % all.length]); };
     let level; let exp; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
     let last = null;               // result of the last finished round
@@ -1505,17 +1546,19 @@ window.sosaChiraq = (() => {
 
     function reset() {
       hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
-      friend = null; level = 1; exp = 0; dressed = 0;
+      friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, police: 0 };
       combo = { count: 0, left: 0 };
       clock = { snitch: 0.6, fein: FEIN.first, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
-      wave = 0; guest = another();
+      wave = 0; guests = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       marks.drawImage(street, 0, 0);
       findWays(hero.x, hero.y);
+      if (power().perk) usePerk(power().perk);
+      if (power().skill) useSkill(power().skill);
     }
 
     /* ----- Input ----- */
@@ -1549,7 +1592,7 @@ window.sosaChiraq = (() => {
     }
     const seconds = (kind) => EXTRAS[kind].seconds * (has('geeked') && EXTRAS[kind].drug && !EXTRAS[kind].steady ? SKILLS.geeked.more : 1);
     const inHand = (kind) => (has('hitman') && PAIR[kind]) || kind;       // with the skill Hitman two of them
-    const full = (kind) => (kind === 'grenade' ? 1 : Math.round(WEAPONS[inHand(kind)].ammo * (1 + stacked('strapped'))));
+    const full = (kind) => (kind === 'grenade' ? 1 : Math.round((WEAPONS[inHand(kind)].ammo + (power().ammo || 0)) * (1 + stacked('strapped'))));
     const walking = () => PLAYER_SPEED * (1 + stacked('force')) * (WEAPONS[gun()].walk || 1);
     const gun = () => (hero.mini > 0 ? 'minigun' : inHand(hero.weapon));
 
@@ -1818,7 +1861,7 @@ window.sosaChiraq = (() => {
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
       score.opps++; score[{ snitch: 'snitches', fein: 'feins' }[opp.kind] || 'police']++;
-      exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1);
+      exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
       combo.count++; combo.left = 2.2;
       const multi = Math.min(5, 1 + Math.floor(combo.count / 5));
       const points = POINTS[opp.kind] * multi;
@@ -1867,22 +1910,22 @@ window.sosaChiraq = (() => {
       camera.x = clamp(hero.x - W / 2, 0, Math.max(0, WORLD.w - W)); camera.y = clamp(hero.y - 10 - H / 2, 0, Math.max(0, WORLD.h - H));
       findWays(hero.x, hero.y);
       trail.length = 0; hero.health = hero.full; hero.hurt = 0; hero.safe = seconds('joint'); flash = 0.8;
-      if (friend) { friend.x = hero.x + 12; friend.y = hero.y + 4; push(friend, 6); }
+      friends.forEach((f, i) => { f.x = hero.x + (i ? -12 : 12); f.y = hero.y + 4; push(f, 6); });
       burst(hero.x, hero.y, 14, 30, ['#7dff9a', '#ffffff', '#6cab62'], 110);
       float('BACK FROM THE DEAD', hero.x - wide('BACK FROM THE DEAD') / 2, hero.y - 46, SKILLS.back.color);
       note = { text: `You are back. The joint protects you for ${seconds('joint')} seconds.`, until: time + 4 };
       sound.level();
     }
     function struck(opp, whom) {
-      if (whom === friend && friend) {
-        friend.health -= HITS[opp.kind] * (opp.armed ? ARMED : 1); friend.hurt = 0.3;
-        sound.punch(); burst(friend.x, friend.y, 18, 5, ['#ffffff', '#f7696c'], 45);
-        if (friend.health <= 0) { bodies.push({ x: friend.x, y: friend.y, angle: friend.angle, key: `hero${friend.fit}`, look: OUTFITS[friend.fit], age: 0, vx: 0, vy: 0 }); friend = null; }
+      if (whom !== hero) {
+        whom.health -= HITS[opp.kind] * (opp.armed ? ARMED : 1); whom.hurt = 0.3;
+        sound.punch(); burst(whom.x, whom.y, 18, 5, ['#ffffff', '#f7696c'], 45);
+        if (whom.health <= 0 && friends.includes(whom)) { bodies.push({ x: whom.x, y: whom.y, angle: whom.angle, key: `hero${whom.fit}`, look: OUTFITS[whom.fit], age: 0, vx: 0, vy: 0 }); friends = friends.filter((f) => f !== whom); }
         return;
       }
       if (hero.car > 0 || hero.leap > 0) return;
       if (hero.safe > 0) { burst(hero.x, hero.y, 18, 4, ['#6cab62', '#c2c6d2'], 40); return; }
-      let damage = HITS[opp.kind] * (opp.armed ? ARMED : 1) * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
+      let damage = HITS[opp.kind] * (opp.armed ? ARMED : 1) * (power().takes || 1) * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
       const held1 = Math.min(hero.armor, damage);
       hero.armor -= held1; damage -= held1;
       if (held1 > 0) burst(hero.x, hero.y, 16, 4, ['#67b6ea', '#ffffff'], 45);
@@ -1903,17 +1946,13 @@ window.sosaChiraq = (() => {
       if (!best || last.points > best.points) best = last;
     }
 
-    // Enough points for the next fit: the hero puts it on right away, with full health. It stays open for good.
+    // Enough points for the next fit: it stays open for good, but it can be worn only in a new round.
     function unlock() {
       const i = nextFit();
       if (i < 0 || score.points < OUTFITS[i].need) return;
       reached = OUTFITS[i].need;
       try { localStorage.setItem('sosa-fits', reached); } catch { /* private window */ }
-      const o = OUTFITS[i];
-      outfit = i; hero.health = hero.full; hero.safe = Math.max(hero.safe, 3); dressed = 4;
-      if (guest === outfit) guest = another();
-      try { localStorage.setItem('sosa-outfit', outfit); } catch { /* private window */ }
-      burst(hero.x, hero.y, 14, 40, ['#ffcf3f', '#ffffff', o.color], 130);
+      opened = { fit: i, left: 4 };
       sound.level();
     }
 
@@ -1921,15 +1960,19 @@ window.sosaChiraq = (() => {
 
     function levelUp() {
       exp -= nextLevel(level); level++;
-      const pool = Object.fromEntries(Object.entries(PERKS).map(([kind, p]) => [kind, p.share]));
-      // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
-      if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire']) delete pool[kind];
-      if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
-      if (hero.armor > 0) delete pool.armor;
+      const skills = level % SKILL_EVERY === 0;
+      const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
+      if (!skills) {
+        if (power().audi) pool.audi = power().audi.share;
+        // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
+        if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire']) delete pool[kind];
+        if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
+        if (hero.armor > 0) delete pool.armor;
+      }
+      // Never the same card twice
       offers = [];
-      while (offers.length < 2) { const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || 'health'; if (!offers.includes(kind)) { offers.push(kind); delete pool[kind]; } }
-      if (level % SKILL_EVERY === 0) offers.push(any(Object.keys(SKILLS).filter(offered)));
-      guest = another();
+      for (let left = Math.min(skills ? SKILL_CARDS : 2, Object.keys(pool).length); left > 0; left--) { const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || Object.keys(pool)[0]; offers.push(kind); delete pool[kind]; }
+      guests = another();
       chosenPerk = 0; shake = 0; flash = Math.min(flash, 0.3);
       state = 'perks'; since = 0;
       sound.level();
@@ -1962,11 +2005,10 @@ window.sosaChiraq = (() => {
       if (kind === 'vampire') hero.vampire = perk.seconds;
       if (kind === 'minigun') { hero.mini = perk.seconds; hero.wait = 0.2; }
       if (kind === 'aezakmi') clock.quiet = perk.seconds;
-      if (kind === 'audi') { hero.car = perk.seconds; hero.speed = 0; }
+      if (kind === 'audi') { hero.car = audiSeconds(); hero.speed = 0; }
       if (kind === 'glo') {
-        friend = { x: hero.x + 12, y: hero.y + 4, angle: hero.angle, fit: guest, gun: any(Object.keys(perk.guns)), health: perk.health, left: perk.seconds, wait: 0.3, step: 0, moving: false, hurt: 0, kick: 0, look: 0, hand: 1 };
-        push(friend, 6);
-        burst(friend.x, friend.y, 14, 16, ['#ffffff', '#c2c6d2', OUTFITS[friend.fit].color]);
+        friends = guests.map((fit, i) => ({ x: hero.x + (i ? -12 : 12), y: hero.y + 4, angle: hero.angle, fit, gun: any(Object.keys(perk.guns)), health: perk.health, left: perk.seconds, wait: 0.3, step: 0, moving: false, hurt: 0, kick: 0, look: 0, hand: 1 }));
+        for (const f of friends) { push(f, 6); burst(f.x, f.y, 14, 16, ['#ffffff', '#c2c6d2', OUTFITS[f.fit].color]); }
       }
       float(perk.name, hero.x - wide(perk.name) / 2, hero.y - 46, perk.color);
     }
@@ -2005,10 +2047,9 @@ window.sosaChiraq = (() => {
       burst(hero.x, hero.y, 14, 40, ['#ffffff', '#e6e5ec', '#353946', '#ff9d3b'], 190);
     }
 
-    function help(dt) {
-      const f = friend;
+    function help(f, dt) {
       f.left -= dt; f.wait -= dt; f.hurt -= dt; f.kick -= dt; f.look -= dt;
-      if (f.left <= 0) { burst(f.x, f.y, 14, 18, ['#ffffff', '#c2c6d2', OUTFITS[f.fit].color]); friend = null; return; }
+      if (f.left <= 0) { burst(f.x, f.y, 14, 18, ['#ffffff', '#c2c6d2', OUTFITS[f.fit].color]); friends = friends.filter((one) => one !== f); return; }
       const w = PERKS.glo.guns[f.gun];
       let target = null; let near = 1e9; let close1 = null; let least = 1e9;
       for (const o of opps) {
@@ -2027,6 +2068,8 @@ window.sosaChiraq = (() => {
       }
       if (target) { const a = Math.atan2(target.y - f.y, target.x - f.x); f.shot = a; f.look = 0.3; if (f.wait <= 0 && near < w.reach) { f.wait = w.wait; fireFrom(f, f.gun, a, 'friend'); } }
       f.x = clamp(f.x, 9, WORLD.w - 9); f.y = clamp(f.y, WALL + 6, 712);
+      // Two of them do not stand in one place.
+      for (const one of friends) { const dx = f.x - one.x; const dy = f.y - one.y; const d = Math.hypot(dx, dy); if (one !== f && d < 14) { f.x += (d ? dx / d : 1) * dt * 40; f.y += (d ? dy / d : 0) * dt * 40; } }
       push(f, 6);
     }
 
@@ -2069,7 +2112,7 @@ window.sosaChiraq = (() => {
           const holds = aiming() && gun() !== 'grenade';
           if (hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0) { if (tapped) [hero.angle] = tapped; shoot(); tapped = false; }
         }
-        if (friend) help(dt);
+        for (const f of friends) help(f, dt);
       }
       siren = Math.max(0, siren - dt);
       shake = Math.max(0, shake - dt * 22);
@@ -2080,7 +2123,7 @@ window.sosaChiraq = (() => {
       flash = Math.max(0, flash - dt * 1.3);
       for (const o of opps) {
         dt = slow > 0 ? all * EXTRAS.lean.slow : all;                // the lean slows down everything they do
-        const whom = friend && Math.hypot(friend.x - o.x, friend.y - o.y) < Math.hypot(hero.x - o.x, hero.y - o.y) ? friend : hero;
+        const whom = friends.reduce((near, f) => (Math.hypot(f.x - o.x, f.y - o.y) < Math.hypot(near.x - o.x, near.y - o.y) ? f : near), hero);
         const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1; const calmed = whom === hero && hero.car > 0;
         o.hurt -= dt; o.wait -= dt; o.sway += dt * 2.6;
         o.x += o.vx * dt; o.y += o.vy * dt; o.vx *= 1 - Math.min(1, dt * 8); o.vy *= 1 - Math.min(1, dt * 8);
@@ -2230,12 +2273,12 @@ window.sosaChiraq = (() => {
       }]);
       for (const b of bombs) list.push([b.y, () => { pen.globalAlpha = 0.5; pen.fillStyle = '#05040a'; pen.fillRect(Math.round(b.x) - 2, Math.round(b.y), 5, 2); pen.globalAlpha = 1; pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(b.x) - 3, Math.round(b.y - b.z) - 3, 6, 6); pen.fillStyle = Math.floor(b.age * 12) % 2 ? '#ff6a5a' : '#6f8436'; pen.fillRect(Math.round(b.x) - 2, Math.round(b.y - b.z) - 2, 4, 4); }]);
       list.push([hero.y, () => drawHero()]);
-      if (friend) list.push([friend.y, () => {
-        if (friend.left < 2 && Math.floor(friend.left * 8) % 2) return;
-        pen.drawImage(shadow, Math.round(friend.x) - 11, Math.round(friend.y) - 6);
-        drawMan(friend, friend.fit, friend.gun);
-        const [bx, by] = [Math.round(friend.x) - 8, Math.round(friend.y) - 38];
-        pen.fillStyle = '#0a0912'; pen.fillRect(bx, by, 16, 3); pen.fillStyle = '#39ff7a'; pen.fillRect(bx + 1, by + 1, Math.ceil(14 * clamp(friend.health / PERKS.glo.health)), 1);
+      for (const f of friends) list.push([f.y, () => {
+        if (f.left < 2 && Math.floor(f.left * 8) % 2) return;
+        pen.drawImage(shadow, Math.round(f.x) - 11, Math.round(f.y) - 6);
+        drawMan(f, f.fit, f.gun);
+        const [bx, by] = [Math.round(f.x) - 8, Math.round(f.y) - 38];
+        pen.fillStyle = '#0a0912'; pen.fillRect(bx, by, 16, 3); pen.fillStyle = '#39ff7a'; pen.fillRect(bx + 1, by + 1, Math.ceil(14 * clamp(f.health / PERKS.glo.health)), 1);
       }]);
       list.sort((a, b) => a[0] - b[0]);
       for (const [, draw] of list) draw();
@@ -2364,8 +2407,8 @@ window.sosaChiraq = (() => {
       write(pen, String(Math.ceil(hero.health)), x + 31, y + 2, '#ffffff');
       if (hero.armor > 0) { pen.fillStyle = '#0a0912'; pen.fillRect(x + 28, y + 8, length + 2, 4); pen.fillStyle = '#67b6ea'; pen.fillRect(x + 29, y + 9, Math.ceil(length * hero.armor / PERKS.armor.takes), 2); }
       // What works right now and for how long
-      const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
-      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('minigun', hero.mini), works('audi', hero.car), works('glo', friend ? friend.left : 0), works('aezakmi', clock.quiet)]
+      const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, kind === 'audi' ? audiSeconds() : p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
+      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet)]
         .filter(([, left]) => left > 0).forEach(([name, left, all, color], i) => {
           const at = y + 39 + i * 10;
           pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, at - 2, 66, 9);
@@ -2397,9 +2440,9 @@ window.sosaChiraq = (() => {
         pen.fillStyle = '#4a3a10'; pen.fillRect(right - room + 6, y + 21, room - 6, 1);
         pen.fillStyle = OUTFITS[coming].color; pen.fillRect(right - room + 6, y + 21, Math.floor((room - 6) * clamp((score.points - from) / (OUTFITS[coming].need - from))), 1);
       }
-      if (dressed > 0) {
-        const o = OUTFITS[outfit]; const at = Math.round(H * 0.24);
-        middle(pen, 'NEW FIT', W / 2, at, '#ffcf3f', 2); middle(pen, o.name, W / 2, at + 15, o.color, 2);
+      if (opened && opened.left > 0) {
+        const o = OUTFITS[opened.fit]; const at = Math.round(H * 0.24);
+        middle(pen, `${o.name} FIT`, W / 2, at, o.color, 2); middle(pen, 'UNLOCKED', W / 2, at + 15, '#ffcf3f', 2);
       }
       const by = Math.min(5, 1 + Math.floor(combo.count / 5));
       if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
@@ -2464,11 +2507,13 @@ window.sosaChiraq = (() => {
       const padlock = (x, y, color) => { pen.fillStyle = color; pen.fillRect(x + 1, y, 5, 1); pen.fillRect(x + 1, y, 1, 4); pen.fillRect(x + 5, y, 1, 4); pen.fillRect(x, y + 4, 7, 5); pen.fillStyle = '#0a0912'; pen.fillRect(x + 3, y + 6, 1, 2); };
       frameBox(show.x, show.y, show.w, show.h, o.color, 'rgb(18 16 30 / 0.85)');
       const turn1 = calm ? 0 : side(o.back ? since * 1.1 : Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
-      const big = Math.min(4.5, fits(show.w - 4, show.h - 32)); const bw = Math.round(24 * big); const bh = Math.round(35 * big);
-      const bx = Math.round(show.x + (show.w - bw) / 2); const by = show.y + Math.round((show.h - 26 - bh) / 2) + 2;
+      const about = wrap(FITS[o.id].text, 1, show.w - 8); const most1 = Math.max(...OUTFITS.map((one) => wrap(FITS[one.id].text, 1, show.w - 8).length)) * 8 + 2;
+      const big = Math.min(4.5, fits(show.w - 4, show.h - 32 - most1)); const bw = Math.round(24 * big); const bh = Math.round(35 * big);
+      const bx = Math.round(show.x + (show.w - bw) / 2); const by = show.y + Math.round((show.h - 26 - most1 - bh) / 2) + 2;
       const g = glow(Math.floor(bw / 2), o.color); pen.drawImage(g, Math.round(show.x + show.w / 2) - Math.floor(bw / 2), by + bh - Math.round(g.height * 0.62));
       pen.drawImage(figure(outfit, big, turn1, bw, bh), bx, by);
-      middle(pen, o.name, show.x + show.w / 2, show.y + show.h - 24, '#ffffff');
+      middle(pen, o.name, show.x + show.w / 2, show.y + show.h - 24 - most1, '#ffffff');
+      about.forEach((line, i) => middle(pen, line, show.x + show.w / 2, show.y + show.h - 14 - most1 + i * 8, '#ffcf3f'));
       if (open) middle(pen, touch ? 'TAP TO PLAY' : 'SPACE PLAYS', show.x + show.w / 2, show.y + show.h - 13, '#39ff7a');
       else {
         const text = `${count(o.need)} IN ONE ROUND`; const at = Math.round(show.x + (show.w - wide(text) - 10) / 2);
@@ -2487,6 +2532,44 @@ window.sosaChiraq = (() => {
         return { x, y, w: cell.w, h: cell.h };
       });
       cards.show = show; cards.cols = cols;
+      const b1 = menuButton();
+      frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
+      if (menu) menuBox();
+    }
+
+    /* ----- Command menu ----- */
+
+    let menu = null;               // { text, note, good, until }
+    let menuKeys = [];             // places of its keys, the last one is the box itself
+    const menuButton = () => ({ x: 6 + inset[3], y: 6 + inset[0], w: 47, h: 15 });
+    function openMenu() { menu = { text: '', note: '' }; sound.choose(); }
+    function menuKey(sign) {
+      if (menu.until) return;
+      if (sign === 'DEL') menu.text = menu.text.slice(0, -1);
+      else if (sign !== 'OK') { if (menu.text.length < 12) menu.text += sign; menu.note = ''; } else if (menu.text) {
+        const run = COMMANDS[numberOf(menu.text)];
+        menu.good = Boolean(run); menu.note = run ? run() : 'UNKNOWN COMMAND'; menu.text = '';
+        if (run) { menu.until = since + 1.4; sound.level(); } else sound.no();
+        return;
+      }
+      sound.choose();
+    }
+    function menuBox() {
+      if (menu.until && since > menu.until) { menu = null; return; }
+      pen.fillStyle = 'rgb(6 4 12 / 0.7)'; pen.fillRect(0, 0, W, H);
+      const w = 126; const h = 148; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2);
+      frameBox(x, y, w, h, '#39ff7a', 'rgb(8 12 14 / 0.97)');
+      middle(pen, 'COMMAND MENU', W / 2, y + 9, '#39ff7a');
+      pen.fillStyle = '#0a0912'; pen.fillRect(x + 8, y + 20, w - 16, 17);
+      write(pen, `>${menu.text}${Math.floor(since * 2) % 2 ? '' : '_'}`, x + 12, y + 24, '#ffffff', 2);
+      middle(pen, menu.note || (touch ? 'TYPE A CODE' : 'TYPE A CODE, ENTER'), W / 2, y + 42, menu.note ? (menu.good ? '#ffcf3f' : '#f0505a') : '#7c8091');
+      menuKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'].map((sign, i) => {
+        const k = { sign, x: x + 8 + (i % 3) * 37, y: y + 53 + Math.floor(i / 3) * 23, w: 36, h: 21 };
+        frameBox(k.x, k.y, k.w, k.h, sign === 'OK' ? '#39ff7a' : '#353946', 'rgb(20 24 30 / 0.95)');
+        const size = sign.length > 1 ? 1 : 2; middle(pen, sign, k.x + k.w / 2, k.y + (size > 1 ? 6 : 8), sign === 'OK' ? '#39ff7a' : '#ffffff', size);
+        return k;
+      });
+      menuKeys.push({ x, y, w, h });
     }
 
     function wrap(text, size, room) {
@@ -2523,26 +2606,26 @@ window.sosaChiraq = (() => {
     }
     function perkChooser() {
       pen.fillStyle = 'rgb(6 4 12 / 0.62)'; pen.fillRect(0, 0, W, H);
-      // On a narrow screen the skill lies under the two perks.
-      const three = offers.length > 2; const narrow = W < 300;
-      const w = three && !narrow ? Math.min(Math.floor((W - 20) / 3), 124) : Math.min(Math.floor(W / 2) - 7, 124); const h = narrow || three ? 122 : 100;
-      const under = three && narrow ? 78 : 0;
-      const y = Math.round((H - h - under) / 2) + (H > W ? -10 : 12);
-      middle(pen, `LEVEL ${level}`, W / 2, y - 34, '#ffcf3f', 3);
-      middle(pen, three ? 'TAKE A PERK OR A SKILL' : 'CHOOSE ONE PERK', W / 2, y - 12, '#ffffff');
+      // On a narrow screen the skills lie one under another.
+      const skills = Boolean(SKILLS[offers[0]]); const many = offers.length; const narrow = skills && W < 300;
+      const gap = 7; const w = narrow ? Math.min(W - 16, 200) : Math.min(Math.floor((W - 14 - (many - 1) * gap) / many), 124); const h = narrow ? 69 : skills ? 122 : 100;
+      const high = narrow ? many * (h + 10) - 10 : h;
+      const top = Math.round((H - high) / 2) + (H > W ? 12 : narrow || !skills ? -10 : 8);
+      middle(pen, `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', 3);
+      middle(pen, skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
       perkCards = offers.map((kind, i) => {
         const skill = SKILLS[kind]; const p = skill || PERKS[kind]; const on = i === chosenPerk || touch;
-        if (skill) return skillCard(kind, on, i === chosenPerk && !touch, narrow ? { x: Math.round(W / 2 - 4 - w), y: y + h + 9, w: w * 2 + 8, h: under - 9 } : { x: Math.round(W / 2 + w / 2 + 6), y, w, h });
-        const x = three && !narrow ? Math.round(W / 2 - w * 1.5 - 6 + i * (w + 6)) : Math.round(W / 2 + (i ? 4 : -4 - w));
+        const x = narrow ? Math.round((W - w) / 2) : Math.round(W / 2 - (many * (w + gap) - gap) / 2 + i * (w + gap)); const y = narrow ? top + i * (h + 10) : top;
+        if (skill) return skillCard(kind, on, i === chosenPerk && !touch, { x, y, w, h });
         frameBox(x, y, w, h, on ? p.color : '#353946', 'rgb(14 12 24 / 0.95)');
         if (i === chosenPerk && !touch) { pen.fillStyle = p.color; pen.fillRect(x, y - 1, w, 1); pen.fillRect(x, y + h, w, 1); pen.fillRect(x - 1, y, 1, h); pen.fillRect(x + w, y, 1, h); }
         pen.globalAlpha = on ? 1 : 0.55;
         const light = glow(30, p.color); pen.drawImage(light, Math.round(x + w / 2) - 30, y + 8);
-        const picture = perkPicture(kind, guest); pen.drawImage(picture, Math.round(x + w / 2) - picture.width / 2, y + 56 - picture.height);
+        const picture = perkPicture(kind, guests[0]); pen.drawImage(picture, Math.round(x + w / 2) - picture.width / 2, y + 56 - picture.height);
         let at = y + 60;
         for (const line of wrap(p.name, 2, w - 8)) { middle(pen, line, x + w / 2, at, '#ffffff', 2); at += 13; }
         at += 2;
-        for (const line of wrap(p.text, 1, w - 12)) { middle(pen, line, x + w / 2, at, '#c2c6d2'); at += 8; }
+        for (const line of wrap(kind === 'audi' && power().audi ? p.text.replace(p.seconds, audiSeconds()) : kind === 'glo' && power().gang ? p.text.replace('ANOTHER FIT FIGHTS', 'TWO FITS FIGHT') : p.text, 1, w - 12)) { middle(pen, line, x + w / 2, at, '#c2c6d2'); at += 8; }
         pen.globalAlpha = 1;
         return { x, y, w, h };
       });
@@ -2774,9 +2857,9 @@ window.sosaChiraq = (() => {
     function tick(dt, now) {
       since += dt;
       if (state === 'paused') { draw(now); return; }
-      if (state === 'perks') { flash = Math.max(0, flash - dt); say(offers.length > 2 ? (touch ? (W < 300 ? '' : 'Tap one card. A skill stays.') : 'Left and right arrows choose, Space takes one card. A skill stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
-      if (state === 'choose') say(touch ? 'Tap an outfit, tap it again to start.' : 'Arrows choose, Space starts.');
-      if (state === 'playing') { dressed = Math.max(0, dressed - dt); advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
+      if (state === 'perks') { flash = Math.max(0, flash - dt); say(SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
+      if (state === 'choose') say(menu ? (touch ? '' : 'Enter runs the command, Escape closes the menu.') : touch ? 'Tap an outfit, tap it again to start.' : 'Arrows choose, Space starts, C opens the commands.');
+      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }
@@ -2820,7 +2903,7 @@ window.sosaChiraq = (() => {
     function key(e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab') return;
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (menu) menu = null; else finish(); return; }
       if (e.target === close && (e.key === 'Enter' || e.key === ' ')) return;
       e.preventDefault();
       wake();
@@ -2831,6 +2914,11 @@ window.sosaChiraq = (() => {
         return;
       }
       if (e.repeat) return;
+      if (state === 'choose' && menu) {
+        if (e.key === 'Enter') menuKey('OK'); else if (e.key === 'Backspace') menuKey('DEL'); else if (/^[a-z0-9]$/i.test(e.key)) menuKey(e.key.toUpperCase());
+        return;
+      }
+      if (state === 'choose' && e.code === 'KeyC') { openMenu(); return; }
       if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
     function keyUp(e) {
@@ -2853,7 +2941,13 @@ window.sosaChiraq = (() => {
       e.preventDefault();
       touch = e.pointerType !== 'mouse';
       const [x, y] = place(e);
-      if (state === 'choose') {
+      const on = (c) => x / scale >= c.x && x / scale < c.x + c.w && y / scale >= c.y && y / scale < c.y + c.h;
+      if (state === 'choose' && menu) {
+        // A tap beside the box closes it.
+        const k = menuKeys.find(on);
+        if (!k) menu = null; else if (k.sign) menuKey(k.sign);
+      } else if (state === 'choose' && on(menuButton())) openMenu();
+      else if (state === 'choose') {
         const i = cards.findIndex((c) => x / scale >= c.x && x / scale < c.x + c.w && y / scale >= c.y && y / scale < c.y + c.h);
         const s = cards.show;
         if (i >= 0) { if (i === outfit) play(); else pick(i); } else if (s && x / scale >= s.x && x / scale < s.x + s.w && y / scale >= s.y && y / scale < s.y + s.h) play();
@@ -2927,7 +3021,7 @@ window.sosaChiraq = (() => {
       for (const [kind, list] of [['snitch', SNITCHES], ['police', POLICE], ['swat', SQUAD]]) list.forEach((_, who) => { for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture(kind, who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, true)); });
       for (const [r, color] of [[120, 0], [120, 1], [GEEKED_OUT.reach, 0], [GEEKED_OUT.reach, 1]]) jobs.push(() => glow(r, GEEKED_OUT.colors[color]));
       for (let a = 0; a < 24; a++) jobs.push(() => carPicture(a / 24 * TAU));
-      Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guest)));
+      Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guests[0])));
       Object.keys(SKILLS).forEach((kind) => jobs.push(() => perkPicture(kind, 0)));
       PROPS.forEach((p) => jobs.unshift(() => propPicture(p)));
       (function work() {
@@ -2942,7 +3036,7 @@ window.sosaChiraq = (() => {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
-      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friend, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guest, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       bombs: () => bombs, shots: () => shots,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };
