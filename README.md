@@ -26,6 +26,7 @@ Príkaz `games` ich vypíše. Každá je v jednom súbore a načíta sa až pri 
 
 - `game juelz`: jazda po Harleme, `docs/juelz.js` a beat `docs/juelz.mp3`. Hlasitosť je v `MUSIC`, tempo v `BPM`, dĺžka jazdy v `LENGTH`, hodnoty vecí vo `VALUES`.
 - `game sosa`: Sosa 2: Chiraq, strieľačka zhora, `docs/sosa.js`. Hudba sú `docs/sosa1.mp3` až `sosa6.mp3` v náhodnom poradí (zoznam `TRACKS`), z každej zaznie časť dlhá `PART` sekúnd, stíšené sú už v súboroch a musia mať stálych 128 kbit/s. Zbrane sú vo `WEAPONS`, ostatné itemy v `EXTRAS`, všetky spawn rates itemov v `RATES`, body v `POINTS`, outfity v `OUTFITS`, prekážky v `PROPS`, počty Opps v `most`, `snitchWait`, `squad`, `policeWait`, vlny a oddych vo `WAVE`, ťažší Opps po 7:00 v `HARDER`, SWAT vlny v `SWAT`, Feins vo `FEIN` a `feinWait`, miesta ich príchodu vo funkcii `gate`, levely v `EXP` a `nextLevel`, perky a ich pravdepodobnosti v `PERKS`, skills v `SKILLS` (ponúkajú sa každých `SKILL_EVERY` levelov, `more` je prvý a `next` každý ďalší), odolnosť Opps podľa levelu v `TOUGHER`, lean belly v `BELLY`, drug itemy majú v `EXTRAS` značku `drug`, výbuch zo všetkých naraz je v `GEEKED_OUT`, pomoc pri mierení v `AIM`.
+  Ladder: Cloudflare Worker `sosa-ladder` (`ladder/worker.js`) s databázou D1 `sosa-ladder` (`ladder/schema.sql`). Adresu dostane hra v `docs/site.js`. Pri zmene Workera ponechať tajný kľúč `PEPPER`, inak prestanú platiť PIN-y.
 
 ## Doména
 

@@ -1468,9 +1468,9 @@ window.sosaChiraq = (() => {
 
   const TOUCH = () => !matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-  return function start({ audio, base = '', calm = false, letters = [], allFits = false, onReady, onEnd }) {
+  return function start({ audio, base = '', calm = false, letters = [], allFits = false, ladder = null, onReady, onEnd }) {
     // What can be typed in the command menu, by the number that a text makes
-    const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } return 'ALL FITS UNLOCKED'; } };
+    const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } sync().catch(() => {}); return 'ALL FITS UNLOCKED'; } };
     const numberOf = (text) => [...text].reduce((all, sign) => (all * 131 + sign.charCodeAt(0)) % 9999991, 7);
     const root = document.createElement('div');
     root.id = 'game';
@@ -1944,6 +1944,46 @@ window.sosaChiraq = (() => {
       last = { points: Math.round(score.points), seconds: Math.floor(time), opps: score.opps, snitches: score.snitches, feins: score.feins, police: score.police, level, isRecord: score.points > record };
       if (last.isRecord) { record = last.points; try { localStorage.setItem('sosa', record); } catch { /* private window */ } }
       if (!best || last.points > best.points) best = last;
+      if (player) post(last);
+    }
+
+    /* ----- Ladder ----- */
+
+    // ladder: address of the server, or a function that stands in for it. Without it the game knows no names.
+    const ask = typeof ladder === 'function' ? ladder : async (path, body) => {
+      const answer = await fetch(`${ladder}/${path}`, { signal: AbortSignal.timeout?.(8000), ...(body ? { method: 'POST', body: JSON.stringify(body), keepalive: true } : {}) });
+      const value = await answer.json();
+      if (!answer.ok) throw Object.assign(new Error(value.error), { status: answer.status });
+      return value;
+    };
+    let player = null;             // { name, token }
+    let rank = 0;
+    let posted = '';               // what the end card says about the last round
+    let begun = null;              // the server knows when the round began
+    try { player = (ladder && JSON.parse(localStorage.getItem('sosa-player'))) || null; } catch { /* private window */ }
+    const store = (values) => { for (const [key1, value] of Object.entries(values)) try { if (value) localStorage.setItem(key1, value); else localStorage.removeItem(key1); } catch { /* private window */ } };
+    // What the server remembers is added to what this browser knows.
+    function adopt(data) {
+      rank = data.rank; reached = Math.max(reached, data.fits, data.best); record = Math.max(record, data.best); everything = everything || data.all;
+      store({ sosa: record, 'sosa-fits': reached, 'sosa-all': everything && !allFits ? 1 : 0 });
+    }
+    const mine = () => ({ token: player.token, fits: reached, all: everything && !allFits });
+    async function sync() {
+      if (!player) return;
+      try { adopt(await ask('me', mine())); } catch (error) { if (error.status === 401) { player = null; store({ 'sosa-player': '' }); if (state === 'choose') openName(); } throw error; }
+    }
+    function hello() { if (!ladder) return; if (player) sync().catch(() => {}); else openName(); }
+    async function post(round) {
+      posted = 'SAVING'; const { points, seconds: lasted, opps: killed, level: height } = round; const about = { ...mine(), points, seconds: lasted, opps: killed, level: height, fit: OUTFITS[outfit].id };
+      const start1 = begun;
+      for (let again1 = 0; again1 < 3; again1++) {
+        try {
+          await start1; const data = await ask('score', about); adopt(data);
+          if (last === round) posted = data.rank ? `RANK ${data.rank}` : 'NOT YET';
+          return;
+        } catch (error) { if (error.status) break; await new Promise((go) => { setTimeout(go, 1500); }); }
+      }
+      if (last === round) posted = 'NOT SAVED';
     }
 
     // Enough points for the next fit: it stays open for good, but it can be worn only in a new round.
@@ -2486,7 +2526,7 @@ window.sosaChiraq = (() => {
         const x = Math.round((W - a.width - b.width - 6) / 2);
         pen.drawImage(a, x, topAt); pen.drawImage(b, x + a.width + 6, topAt); under = topAt + a.height;
       }
-      middle(pen, 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
+      middle(pen, player ? `${player.name}, CHOOSE YOUR OUTFIT` : 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
       const bottom = H - inset[2] - (tall ? Math.round(H * 0.21) : touch ? 38 : 30);
       const top = under + 18; const room = bottom - top;
       // The chosen fit is big and turns around, the others wait on small cards.
@@ -2534,41 +2574,115 @@ window.sosaChiraq = (() => {
       cards.show = show; cards.cols = cols;
       const b1 = menuButton();
       frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
+      if (ladder) { const b2 = ladderButton(); frameBox(b2.x, b2.y, b2.w, b2.h, '#c98a1c', 'rgb(8 7 14 / 0.7)'); middle(pen, 'LADDER', b2.x + b2.w / 2, b2.y + 5, '#ffcf3f'); }
       if (menu) menuBox();
     }
 
     /* ----- Command menu ----- */
 
-    let menu = null;               // { text, note, good, until }
+    // kind: code, name, pin (fresh: of a new name) or ladder. must: it cannot be closed, only the whole game
+    let menu = null;               // { kind, text, note, good, until, busy }
     let menuKeys = [];             // places of its keys, the last one is the box itself
     const menuButton = () => ({ x: 6 + inset[3], y: 6 + inset[0], w: 47, h: 15 });
-    function openMenu() { menu = { text: '', note: '' }; sound.choose(); }
+    const ladderButton = () => { const b = menuButton(); return H > W ? { ...b, x: b.x + b.w + 5 } : { ...b, y: b.y + b.h + 4 }; };
+    function openMenu() { menu = { kind: 'code', text: '', note: '' }; sound.choose(); }
+    function openName(change = false) { menu = { kind: 'name', text: '', note: '', must: !change, change }; }
+    function openLadder() {
+      const mine1 = { kind: 'ladder', text: '', note: 'LOADING' }; menu = mine1; sound.choose();
+      ask('top').then(({ top }) => { mine1.list = top; mine1.note = top.length ? '' : 'NOBODY YET. BE THE FIRST'; const at = player ? top.findIndex((one) => one.name === player.name) : -1; if (at >= 0) rank = at + 1; }, () => { mine1.note = 'NO CONNECTION'; });
+    }
+    const SIGNS = { code: 12, name: 12, pin: 4 };
     function menuKey(sign) {
-      if (menu.until) return;
-      if (sign === 'DEL') menu.text = menu.text.slice(0, -1);
-      else if (sign !== 'OK') { if (menu.text.length < 12) menu.text += sign; menu.note = ''; } else if (menu.text) {
-        const run = COMMANDS[numberOf(menu.text)];
-        menu.good = Boolean(run); menu.note = run ? run() : 'UNKNOWN COMMAND'; menu.text = '';
-        if (run) { menu.until = since + 1.4; sound.level(); } else sound.no();
+      const m = menu;
+      if (m.until || m.busy) return;
+      if (sign === 'CLOSE') { menu = null; sound.choose(); return; }
+      if (sign === 'PLAY WITHOUT A NAME') { menu = null; player = null; sound.choose(); return; }
+      if (sign === 'CHANGE NAME' || sign === 'ENTER A NAME') {
+        // The other player must not lose what is not on the server yet.
+        const free1 = () => { if (menu === m) { openName(Boolean(player)); sound.choose(); } };
+        if (!player) { free1(); return; }
+        m.busy = true; sync().then(free1, () => { m.busy = false; m.note = 'NO CONNECTION'; });
+        return;
+      }
+      if (m.kind === 'ladder') return;
+      if (sign === 'DEL') { if (!m.text && m.kind === 'pin') { menu = { ...m, kind: 'name', text: m.name, note: '' }; } else m.text = m.text.slice(0, -1); } else if (sign !== 'OK') { if (m.text.length < SIGNS[m.kind]) m.text += sign; m.note = ''; } else if (m.kind === 'name') { sendName(m); return; } else if (m.kind === 'pin') { sendPin(m); return; } else if (m.text) {
+        const run = COMMANDS[numberOf(m.text)];
+        m.good = Boolean(run); m.note = run ? run() : 'UNKNOWN COMMAND'; m.text = '';
+        if (run) { m.until = since + 1.4; sound.level(); } else sound.no();
         return;
       }
       sound.choose();
     }
+    const refuse = (m, note) => { m.busy = false; m.note = note; sound.no(); };
+    // Without a connection the game can be played too, only not for the ladder.
+    const failed = (m, error) => { if (!error.status || error.status >= 500) m.offline = true; refuse(m, { closed: 'TOO MANY TRIES. WAIT 15 MINUTES', slow: 'TOO FAST. WAIT A MINUTE', wrong: 'WRONG PIN', name: 'THIS NAME IS NOT ALLOWED', missing: 'THIS NAME IS GONE' }[error.message] || 'NO CONNECTION'); };
+    async function sendName(m) {
+      if (m.text.length < 2) { refuse(m, 'AT LEAST 2 SIGNS'); return; }
+      m.busy = true; m.note = '';
+      try {
+        const { taken } = await ask('name', { name: m.text });
+        if (menu === m) { menu = { ...m, kind: 'pin', busy: false, name: m.text, fresh: !taken, text: '', offline: false }; sound.choose(); }
+      } catch (error) { failed(m, error); }
+    }
+    async function sendPin(m) {
+      if (m.text.length < 4) { refuse(m, 'THE PIN HAS 4 DIGITS'); return; }
+      m.busy = true; m.note = '';
+      try {
+        // A new player on the same device does not take over the fits of the one before.
+        const data = await ask('enter', { name: m.name, pin: m.text, fresh: m.fresh, fits: m.change ? 0 : reached, all: !m.change && everything && !allFits });
+        if (state === 'over') return;
+        if (m.change) { reached = 0; record = 0; everything = allFits; }
+        player = { name: data.name, token: data.token }; store({ 'sosa-player': JSON.stringify(player) });
+        adopt(data);
+        if (!unlocked(outfit)) outfit = 0;
+        if (menu === m) { m.busy = false; m.good = true; m.note = m.fresh ? 'WELCOME TO O BLOCK' : 'WELCOME BACK'; m.until = since + 1; }
+        sound.level();
+      } catch (error) {
+        if (error.message === 'taken') menu = { ...m, busy: false, fresh: false, text: '', note: '' }; else { failed(m, error); m.text = ''; }
+      }
+    }
     function menuBox() {
       if (menu.until && since > menu.until) { menu = null; return; }
+      const m = menu; const { kind } = m;
       pen.fillStyle = 'rgb(6 4 12 / 0.7)'; pen.fillRect(0, 0, W, H);
-      const w = 126; const h = 148; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2);
-      frameBox(x, y, w, h, '#39ff7a', 'rgb(8 12 14 / 0.97)');
-      middle(pen, 'COMMAND MENU', W / 2, y + 9, '#39ff7a');
+      menuKeys = [];
+      const key1 = (sign, x, y, w, h, color = '#353946') => {
+        frameBox(x, y, w, h, color, 'rgb(20 24 30 / 0.95)');
+        const size = sign.length > 1 ? 1 : 2; middle(pen, sign, x + w / 2, y + Math.round(h / 2) - (size > 1 ? 5 : 2), m.busy ? '#7c8091' : color === '#353946' ? '#ffffff' : color, size);
+        menuKeys.push({ sign, x, y, w, h });
+      };
+      if (kind === 'ladder') {
+        const w = Math.min(W - 12, 196); const rows = Math.min(10, Math.floor((H - 100) / 12)); const h = 66 + (rows + 1) * 12; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2);
+        frameBox(x, y, w, h, '#ffcf3f', 'rgb(12 10 20 / 0.97)');
+        middle(pen, 'LADDER', W / 2, y + 10, '#ffcf3f', 2);
+        const row1 = (at, place1, name, best1, color, own) => {
+          if (own) { pen.fillStyle = 'rgb(57 255 122 / 0.16)'; pen.fillRect(x + 5, at - 3, w - 10, 11); }
+          write(pen, String(place1), x + 24 - wide(String(place1)), at, place1 < 4 ? '#ffcf3f' : '#7c8091'); write(pen, name, x + 32, at, own ? '#39ff7a' : color); write(pen, best1, x + w - 12 - wide(best1), at, '#ffffff');
+        };
+        const list = m.list || []; const own = player ? list.findIndex((one) => one.name === player.name) : -1;
+        list.slice(0, rows).forEach((one, i) => row1(y + 31 + i * 12, i + 1, one.name, count(one.best), (OUTFITS.find((o) => o.id === one.fit) || OUTFITS[0]).color, i === own));
+        if (m.note) middle(pen, m.note, W / 2, y + 34 + (list.length ? rows * 12 : 0), '#a6aab8');
+        else if (own >= rows || (own < 0 && player && rank)) row1(y + 31 + rows * 12, rank || own + 1, player.name, count(own >= 0 ? list[own].best : record), '#ffffff', true);
+        const half = Math.floor((w - 20) / 2);
+        key1(player ? 'CHANGE NAME' : 'ENTER A NAME', x + 8, y + h - 26, half, 18); key1('CLOSE', x + 12 + half, y + h - 26, half, 18, '#ffcf3f');
+        menuKeys.push({ x, y, w, h });
+        return;
+      }
+      const letters1 = kind === 'name'; const cell1 = letters1 ? Math.floor((Math.min(W - 8, 256) - 12) / 10) : 37; const tall = letters1 ? 22 : 23;
+      const w = letters1 ? cell1 * 10 + 12 : 126; const lines = letters1 ? 5 : 4; const notes = kind === 'code' ? 1 : 2;
+      const h = 48 + notes * 8 + lines * tall + (m.offline ? 22 : 0); const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2); const color = kind === 'code' ? '#39ff7a' : '#ffcf3f';
+      frameBox(x, y, w, h, color, 'rgb(8 12 14 / 0.97)');
+      middle(pen, { code: 'COMMAND MENU', name: 'YOUR NAME IN THE LADDER', pin: m.name }[kind], W / 2, y + 9, color);
       pen.fillStyle = '#0a0912'; pen.fillRect(x + 8, y + 20, w - 16, 17);
-      write(pen, `>${menu.text}${Math.floor(since * 2) % 2 ? '' : '_'}`, x + 12, y + 24, '#ffffff', 2);
-      middle(pen, menu.note || (touch ? 'TYPE A CODE' : 'TYPE A CODE, ENTER'), W / 2, y + 42, menu.note ? (menu.good ? '#ffcf3f' : '#f0505a') : '#7c8091');
-      menuKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'].map((sign, i) => {
-        const k = { sign, x: x + 8 + (i % 3) * 37, y: y + 53 + Math.floor(i / 3) * 23, w: 36, h: 21 };
-        frameBox(k.x, k.y, k.w, k.h, sign === 'OK' ? '#39ff7a' : '#353946', 'rgb(20 24 30 / 0.95)');
-        const size = sign.length > 1 ? 1 : 2; middle(pen, sign, k.x + k.w / 2, k.y + (size > 1 ? 6 : 8), sign === 'OK' ? '#39ff7a' : '#ffffff', size);
-        return k;
-      });
+      write(pen, `>${m.text}${Math.floor(since * 2) % 2 || m.busy ? '' : '_'}`, x + 12, y + 24, '#ffffff', 2);
+      const hint = { code: touch ? 'TYPE A CODE' : 'TYPE A CODE, ENTER', name: 'NEW, OR THE ONE YOU ALREADY HAVE', pin: m.fresh ? 'NEW NAME. CHOOSE A PIN AND REMEMBER IT' : 'NAME IS TAKEN. IF IT IS YOURS, ENTER THE PIN' }[kind];
+      wrap(m.busy ? 'WAIT...' : m.note || hint, 1, w - 12).slice(0, notes).forEach((line, i) => middle(pen, line, W / 2, y + 42 + i * 8, m.note ? (m.good ? '#39ff7a' : '#f0505a') : '#a6aab8'));
+      const from = y + 45 + notes * 8;
+      if (letters1) {
+        ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM_-'].forEach((row2, j) => [...row2].forEach((sign, i) => key1(sign, Math.round(W / 2 - row2.length * cell1 / 2) + i * cell1, from + j * tall, cell1 - 1, tall - 1)));
+        key1('DEL', x + 6, from + 4 * tall, cell1 * 4, tall - 2); key1('OK', x + 6 + cell1 * 4 + 2, from + 4 * tall, cell1 * 6 - 2, tall - 2, color);
+      } else ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'].forEach((sign, i) => key1(sign, x + 8 + (i % 3) * 37, from + Math.floor(i / 3) * 23, 36, 21, sign === 'OK' ? color : undefined));
+      if (m.offline) key1('PLAY WITHOUT A NAME', x + 8, from + lines * tall, w - 16, 18);
       menuKeys.push({ x, y, w, h });
     }
 
@@ -2632,12 +2746,12 @@ window.sosaChiraq = (() => {
     }
 
     function endCard() {
-      const coming = nextFit(); const w = 148; const h = coming < 0 ? 130 : 144; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2) - (H > W ? 20 : 6);
+      const coming = nextFit(); const w = 148; const h = (coming < 0 ? 130 : 144) + (posted ? 11 : 0); const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2) - (H > W ? 20 : 6);
       pen.fillStyle = 'rgb(6 4 12 / 0.55)'; pen.fillRect(0, 0, W, H);
       frameBox(x, y, w, h, '#f0505a', 'rgb(10 8 18 / 0.92)');
       middle(pen, 'OPPS GOT YOU', W / 2, y + 9, '#f0505a', 2);
-      [['SCORE', count(last.points)], ['SURVIVED', clockText(last.seconds)], ['SNITCHES', count(last.snitches)], ['FEINS', count(last.feins)], ['POLICE', count(last.police)], ['LEVEL', count(last.level)], [last.isRecord ? 'NEW RECORD' : 'RECORD', count(record)]].forEach(([a, b], i) => {
-        const color = i === 6 ? '#ffcf3f' : i ? '#a6aab8' : '#ffffff';
+      [['SCORE', count(last.points)], ['SURVIVED', clockText(last.seconds)], ['SNITCHES', count(last.snitches)], ['FEINS', count(last.feins)], ['POLICE', count(last.police)], ['LEVEL', count(last.level)], [last.isRecord ? 'NEW RECORD' : 'RECORD', count(record)], ...(posted ? [['LADDER', posted]] : [])].forEach(([a, b], i) => {
+        const color = i === 7 ? '#39ff7a' : i === 6 ? '#ffcf3f' : i ? '#a6aab8' : '#ffffff';
         write(pen, a, x + 14, y + 30 + i * 11, color); write(pen, b, x + w - 14 - wide(b), y + 30 + i * 11, color);
       });
       if (coming >= 0) middle(pen, `${count(OUTFITS[coming].need - last.points)} MORE FOR THE NEXT FIT`, W / 2, y + h - 27, OUTFITS[coming].color);
@@ -2858,7 +2972,7 @@ window.sosaChiraq = (() => {
       since += dt;
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
-      if (state === 'choose') say(menu ? (touch ? '' : 'Enter runs the command, Escape closes the menu.') : touch ? 'Tap an outfit, tap it again to start.' : 'Arrows choose, Space starts, C opens the commands.');
+      if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.' }[menu.kind]) : touch ? 'Tap an outfit, tap it again to start.' : ladder ? 'Arrows choose, Space starts, L opens the ladder, C the commands.' : 'Arrows choose, Space starts, C opens the commands.');
       if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
@@ -2871,6 +2985,7 @@ window.sosaChiraq = (() => {
       sound.go();
       reset();
       state = 'playing'; since = 0; letGo();
+      posted = ''; begun = player ? ask('round', { token: player.token }).catch(() => {}) : null;
     }
     function pick(i) { if (i !== outfit) { outfit = i; since = 0.3; sound.choose(); } }
     function again() { if (state === 'dead' && since > 0.9) { state = 'choose'; since = 0; firing = false; } }
@@ -2903,7 +3018,7 @@ window.sosaChiraq = (() => {
     function key(e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab') return;
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); if (menu) menu = null; else finish(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (menu && menu.kind === 'pin' && !menu.busy) menu = { ...menu, kind: 'name', text: menu.name, note: '' }; else if (menu && !menu.must) menu = null; else finish(); return; }
       if (e.target === close && (e.key === 'Enter' || e.key === ' ')) return;
       e.preventDefault();
       wake();
@@ -2915,10 +3030,11 @@ window.sosaChiraq = (() => {
       }
       if (e.repeat) return;
       if (state === 'choose' && menu) {
-        if (e.key === 'Enter') menuKey('OK'); else if (e.key === 'Backspace') menuKey('DEL'); else if (/^[a-z0-9]$/i.test(e.key)) menuKey(e.key.toUpperCase());
+        if (menu.kind === 'ladder') { if (e.key === 'Enter' || e.code === 'KeyL') menuKey('CLOSE'); } else if (e.key === 'Enter') menuKey('OK'); else if (e.key === 'Backspace') menuKey('DEL'); else if ({ code: /^[a-z0-9]$/i, name: /^[a-z0-9_-]$/i, pin: /^[0-9]$/ }[menu.kind].test(e.key)) menuKey(e.key.toUpperCase());
         return;
       }
       if (state === 'choose' && e.code === 'KeyC') { openMenu(); return; }
+      if (state === 'choose' && ladder && e.code === 'KeyL') { openLadder(); return; }
       if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
     function keyUp(e) {
@@ -2945,8 +3061,9 @@ window.sosaChiraq = (() => {
       if (state === 'choose' && menu) {
         // A tap beside the box closes it.
         const k = menuKeys.find(on);
-        if (!k) menu = null; else if (k.sign) menuKey(k.sign);
+        if (!k) { if (!menu.must && !menu.busy) menu = null; } else if (k.sign) menuKey(k.sign);
       } else if (state === 'choose' && on(menuButton())) openMenu();
+      else if (state === 'choose' && ladder && on(ladderButton())) openLadder();
       else if (state === 'choose') {
         const i = cards.findIndex((c) => x / scale >= c.x && x / scale < c.x + c.w && y / scale >= c.y && y / scale < c.y + c.h);
         const s = cards.show;
@@ -3010,7 +3127,7 @@ window.sosaChiraq = (() => {
       canvas.style.opacity = 1;
       root.style.backgroundColor = '#000';
       if (state === 'over') return;
-      state = 'choose'; since = 0;
+      state = 'choose'; since = 0; hello();
       before = performance.now();
       requestAnimationFrame(loop);
       // The pictures of the Opps are made ahead, a few at a time, so that the game does not stutter later.
@@ -3036,7 +3153,7 @@ window.sosaChiraq = (() => {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
-      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       bombs: () => bombs, shots: () => shots,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };
