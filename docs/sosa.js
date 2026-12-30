@@ -105,10 +105,10 @@ window.sosaChiraq = (() => {
   // Some snitches run, almost like the police. from: the round chooses one second between these two, share: of the snitches after that, speed: part of the speed of the police
   const RUNNERS = { from: [60, 120], share: [[60, 0.15], [420, 0.25]], speed: 0.9 };
   /*
-    Gang members come in crews with one color of the bandana, each with a bat or with knuckles. first: second of the first crew,
-    size: [second, members], most: so many of them at once, life: [second, lives], bat: how much their bat hurts, wait: seconds after a hit.
+    Gang members come one by one among the snitches, each with a bat or with knuckles. share: of the new ones instead of a snitch, from its first second,
+    most: so many of them for one snitch who is there, life: [second, lives], bat: how much their bat hurts, wait: seconds after a hit.
   */
-  const GANG = { first: 90, every: [[90, 27], [300, 19]], size: [[300, 4], [180, 3], [0, 2]], most: [[90, 3], [180, 5], [300, 7], [480, 8]], life: [[300, 5], [180, 4], [0, 3]], bat: 18, wait: { bat: 0.7, knuckles: 0.5 } };
+  const GANG = { share: [[60, 0.12], [180, 0.18], [420, 0.25]], most: 0.5, life: [[300, 5], [180, 4], [0, 3]], bat: 18, wait: { bat: 0.7, knuckles: 0.5 } };
   const since1 = (list, time) => list.find(([from]) => time >= from)[1];
   // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes.
   const HARDER = { from: 420, every: 120, police: [6, 10] };
@@ -644,7 +644,7 @@ window.sosaChiraq = (() => {
   /*
     rags: colour of the bandana, tied: over the hair (cap), around the forehead (band) or over the face (mask). weapon: what this one carries.
     baggy: wide jeans that fall over the shoes, shorts: bare legs under them and high socks, track: white stripes on the arms and on the legs.
-    The first half of them wears red, the second one blue: a crew has one color.
+    The first half of them wears red, the second one blue.
   */
   const CREW = [
     { skin: C.skin, rags: C.ragred, tied: 'mask', hood: C.black, top: C.black, vest: hoodie(C.black), long: true, wide: true, pants: C.jeans, baggy: true, shoes: C.white, weapon: 'bat' },
@@ -2013,7 +2013,7 @@ window.sosaChiraq = (() => {
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, fein: FEIN.first, gang: GANG.first * (1 - WAVE.rest / WAVE.every), runners: between(...RUNNERS.from), police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
+      clock = { snitch: 0.6, fein: FEIN.first, runners: between(...RUNNERS.from), police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
       wave = 0; guests = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       if (ground.width !== WORLD.w || ground.height !== WORLD.h) { ground.width = WORLD.w; ground.height = WORLD.h; }
@@ -2102,7 +2102,7 @@ window.sosaChiraq = (() => {
       const life = Math.floor(base * (1 + TOUGHER.more * Math.floor(level / TOUGHER.every)) + Math.random());
       const runs = kind === 'snitch' && time >= clock.runners && Math.random() < graph(RUNNERS.share, time);
       opps.push({
-        kind, who, flank: gang ? between(-0.6, 0.6) : 0, runs, x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
+        kind, who, runs, x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
         speed: runs ? mix(...GROW.speed.police, hard) * RUNNERS.speed + between(-3, 3) : swat ? SWAT.speed + between(-3, 3) : mix(...GROW.speed[kind], hard) + (kind === 'snitch' ? between(-5, 7) : between(-3, 3)),
         armed: gang ? LOOKS.gang[who].weapon === 'bat' : kind === 'snitch' ? Math.random() < bats(time) : time >= from && Math.random() < share, life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
@@ -2114,23 +2114,14 @@ window.sosaChiraq = (() => {
       clock.fein -= dt;
       if (clock.fein <= 0 && opps.length < full) { enter('fein'); clock.fein = feinWait(level) / crowd * between(0.7, 1.3); }
       const rest = resting(time);
-      // A crew comes together from one side. It leaves the player the rest of the minute, and waits for free places like a fein.
-      if (!rest) clock.gang -= dt;
-      if (clock.gang <= 0) {
-        const room = Math.min(full - opps.length, graph(GANG.most, time) * crowd - opps.filter((o) => o.kind === 'gang').length, since1(GANG.size, time));
-        if (room >= 2) {
-          const half = CREW.length / 2; const from = Math.random() < 0.5 ? 0 : half; const first = Math.floor(Math.random() * half); const place = gate();
-          for (let i = 0; i < Math.floor(room); i++) enter('gang', place, from + (first + i) % half);
-          clock.gang = graph(GANG.every, time) / crowd * between(0.8, 1.2);
-        }
-      }
       if (clock.rest && !rest) clock.snitch = Math.min(clock.snitch, 0.3);         // the next wave starts right away
       clock.rest = rest;
       if (opps.length < Math.floor(least(time) * crowd)) clock.snitch = Math.min(clock.snitch, graph(LEAST.wait, time));
       clock.snitch -= dt;
       if (clock.snitch <= 0) {
-        // Snitches keep two places free for a crew that waits
-        if (opps.length < full - (clock.gang <= 0 ? 2 : 0)) enter('snitch');
+        const count1 = (kind) => opps.filter((o) => o.kind === kind).length;
+        const gang = time >= GANG.share[0][0] && Math.random() < graph(GANG.share, time) && count1('gang') + 1 <= count1('snitch') * GANG.most;
+        if (opps.length < full) enter(gang ? 'gang' : 'snitch');
         clock.snitch = snitchWait(time) / crowd * between(0.7, 1.3) * (rest ? WAVE.slower : 1);
       }
       clock.quiet -= dt;
@@ -2664,8 +2655,7 @@ window.sosaChiraq = (() => {
             const to = wayFrom(o.x, o.y);
             if (to) { const l = Math.hypot(to[0] - o.x, to[1] - o.y) || 1; tx = (to[0] - o.x) / l; ty = (to[1] - o.y) / l; }
           }
-          // The feins stagger, a crew spreads to come from more sides
-          else if (o.flank && d > 45) { const c = Math.cos(o.flank); const s = Math.sin(o.flank); [tx, ty] = [tx * c - ty * s, ty * c + tx * s]; }
+          // The feins stagger
           if (o.kind === 'fein') { const s = Math.sin(o.sway * 2) * 0.55; [tx, ty] = [tx - ty * s, ty + tx * s]; }
           const v = o.speed * (o.hurt > 0 ? 0.35 : 1);
           o.x += tx * v * dt; o.y += ty * v * dt;
