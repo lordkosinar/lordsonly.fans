@@ -68,18 +68,24 @@ window.sosaChiraq = (() => {
   */
   const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
   // How the Opps come, by seconds of the round
-  // The Opps grow for 7 minutes. speed: from the start to the end of it, lives: from which second they have one life more, for the snitches with which chance
-  const GROW = { over: 420, speed: { snitch: [27, 42], fein: [50, 60], police: [70, 80] }, police: 360, snitch: [[480, 0.6], [240, 0.3]] };
-  const MOST = [8, 12, 16, 19, 22, 24, 26, 28];                                    // so many at once in every minute, new ones come when some are gone
-  const most = (time) => { const m = Math.min(MOST.length - 1, time / 60); const i = Math.floor(m); return MOST[i] + ((MOST[i + 1] || MOST[i]) - MOST[i]) * (m - i); };
-  // Every minute has a wave and then a rest, in which the snitches come so many times slower. After the calm first two minutes the rest is short.
-  const WAVE = { every: 60, calm: 120, rest: [15, 8], slower: [5, 2] };
-  const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest[time < WAVE.calm ? 0 : 1];
+  // First few and weak ones, from 1:00 more and faster, from 2:00 the first ones with more lives, after 3:00 most of them are hard to kill.
+  // Every curve is a list of [second, value], between them it goes evenly.
+  const graph = (points, time) => { const i = points.findIndex(([s]) => s > time); if (i < 0) return points[points.length - 1][1]; if (!i) return points[0][1]; const [[a, v], [b, w]] = [points[i - 1], points[i]]; return v + (w - v) * (time - a) / (b - a); };
+  // speed: from the start to the end of the curve, police: [second, lives]
+  const GROW = { over: 420, pace: [[0, 0], [60, 0.05], [120, 0.3], [180, 0.5], [420, 1]], speed: { snitch: [27, 42], fein: [50, 60], police: [70, 80] }, police: [[300, 4], [120, 3], [0, 2]] };
+  // Lives of the snitches and the feins: which part of the new ones has at least 2, 3 and 4 of them
+  const LIVES = [[[0, 0.5], [60, 0.6], [180, 0.9], [240, 1]], [[120, 0], [180, 0.3], [240, 0.5], [300, 0.65], [420, 0.8], [600, 0.9]], [[180, 0], [240, 0.12], [300, 0.22], [420, 0.35], [600, 0.5]]];
+  const lives = (time, luck) => 1 + LIVES.filter((points) => luck < graph(points, time)).length;
+  const MOST = [[0, 8], [60, 11], [120, 18], [180, 22], [240, 24], [420, 28]];      // so many at once, new ones come when some are gone
+  const most = (time) => graph(MOST, time);
+  // Every minute has a wave and then a rest, in which the snitches come so many times slower.
+  const WAVE = { every: 60, rest: 8, slower: 2 };
+  const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
   // A good player must not be alone on the street: with fewer Opps than this the snitches come quickly, one every `wait` seconds. In a rest it is only a part of them.
-  const LEAST = { counts: [0, 0, 7, 11, 15, 17, 19, 20], wait: 0.3, rest: 0.6 };
-  const least = (time) => { if (time < WAVE.calm) return 0; const m = Math.min(LEAST.counts.length - 1, time / 60); const i = Math.floor(m); return Math.floor((LEAST.counts[i] + ((LEAST.counts[i + 1] || LEAST.counts[i]) - LEAST.counts[i]) * (m - i)) * (resting(time) ? LEAST.rest : 1)); };
-  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.004 - Math.max(0, time - WAVE.calm) * 0.004);               // seconds between two of them
-  const squad = (time) => (time < 120 ? 1 : time < 270 ? 2 : time < 480 ? 3 : 4);                  // police in one arrival
+  const LEAST = { counts: [[0, 3], [30, 5], [60, 7], [120, 12], [180, 15], [300, 18], [420, 20]], wait: [[0, 0.9], [60, 0.7], [120, 0.3]], rest: 0.6 };
+  const least = (time) => Math.floor(graph(LEAST.counts, time) * (resting(time) ? LEAST.rest : 1));
+  const snitchWait = (time) => graph([[0, 1.75], [60, 1.4], [150, 0.55]], time);  // seconds between two of them
+  const squad = (time) => (time < 120 ? 1 : time < 240 ? 2 : time < 420 ? 3 : 4);                  // police in one arrival
   const policeWait = (time) => Math.max(12, 21 - time * 0.025);
   const FEIN = { first: 15, every: 4 };                                            // first: second of the first one
   const feinWait = (level) => Math.max(4, 14 * 0.8 ** Math.floor(level / FEIN.every));      // seconds between two of them, shorter every so many levels
@@ -1433,10 +1439,10 @@ window.sosaChiraq = (() => {
       return hero.x > WORLD.w / 2 ? [-24, 260] : [WORLD.w + 24, 260];
     }
     function enter(kind, at = gate()) {
-      const hard = clamp(time / GROW.over);
+      const hard = graph(GROW.pace, time);
       const police = kind === 'police'; const swat = kind === 'swat'; const [share, from] = swat ? [1, 0] : RATES.armed[kind] || [0, 0];
       // Their few lives can not grow by a tenth, so a part of them gets a whole one more. On average it is exact.
-      const base = swat ? SWAT.life : police ? (time >= GROW.police ? 4 : 3) : 2 + (Math.random() < (GROW.snitch.find(([from1]) => time >= from1) || [0, 0])[1] ? 1 : 0);
+      const base = swat ? SWAT.life : police ? GROW.police.find(([from1]) => time >= from1)[1] : lives(time, Math.random());
       const life = Math.floor(base * (1 + TOUGHER.more * Math.floor(level / TOUGHER.every)) + Math.random());
       opps.push({
         kind, who: Math.floor(Math.random() * { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS }[kind].length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
@@ -1452,11 +1458,11 @@ window.sosaChiraq = (() => {
       const rest = resting(time);
       if (clock.rest && !rest) clock.snitch = Math.min(clock.snitch, 0.3);         // the next wave starts right away
       clock.rest = rest;
-      if (opps.length < least(time)) clock.snitch = Math.min(clock.snitch, LEAST.wait);
+      if (opps.length < least(time)) clock.snitch = Math.min(clock.snitch, graph(LEAST.wait, time));
       clock.snitch -= dt;
       if (clock.snitch <= 0) {
         if (opps.length < most(time)) enter('snitch');
-        clock.snitch = snitchWait(time) * between(0.7, 1.3) * (rest ? WAVE.slower[time < WAVE.calm ? 0 : 1] : 1);
+        clock.snitch = snitchWait(time) * between(0.7, 1.3) * (rest ? WAVE.slower : 1);
       }
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
