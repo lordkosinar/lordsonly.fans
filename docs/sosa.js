@@ -68,15 +68,17 @@ window.sosaChiraq = (() => {
   */
   const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
   // How the Opps come, by seconds of the round
+  // The Opps grow for 10 minutes. speed: from the start to the end of it, lives: from which second they have one life more, for the snitches with which chance
+  const GROW = { over: 600, speed: { snitch: [27, 42], fein: [50, 60], police: [70, 80] }, police: 360, snitch: [[480, 0.6], [240, 0.3]] };
   const MOST = [8, 12, 16, 19, 22, 24, 26, 28];                                    // so many at once in every minute, new ones come when some are gone
   const most = (time) => { const m = Math.min(MOST.length - 1, time / 60); const i = Math.floor(m); return MOST[i] + ((MOST[i + 1] || MOST[i]) - MOST[i]) * (m - i); };
   // Every minute has a wave and then a rest, in which the snitches come so many times slower.
   const WAVE = { every: 60, rest: 15, slower: 5 };
   const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
-  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.0075);               // seconds between two of them
-  const squad = (time) => Math.min(3, 1 + Math.floor(time / 65));                  // police in one arrival
-  const policeWait = (time) => Math.max(12, 21 - time * 0.04);
-  const FEIN = { speed: [50, 60], first: 15, every: 4 };                           // speed at the start and after 4 minutes, first: second of the first one
+  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.004);               // seconds between two of them
+  const squad = (time) => (time < 120 ? 1 : time < 360 ? 2 : time < 600 ? 3 : 4);                  // police in one arrival
+  const policeWait = (time) => Math.max(12, 21 - time * 0.01875);
+  const FEIN = { first: 15, every: 4 };                                            // first: second of the first one
   const feinWait = (level) => Math.max(4, 14 * 0.8 ** Math.floor(level / FEIN.every));      // seconds between two of them, shorter every so many levels
   // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes and more bats.
   const HARDER = { from: 420, every: 120, police: [6, 10], bats: [0.08, 0.25], over: 360 };
@@ -1352,14 +1354,14 @@ window.sosaChiraq = (() => {
       return hero.x > WORLD.w / 2 ? [-24, 260] : [WORLD.w + 24, 260];
     }
     function enter(kind, at = gate()) {
-      const hard = clamp(time / 240);
+      const hard = clamp(time / GROW.over);
       const police = kind === 'police'; const swat = kind === 'swat'; const [share, from] = swat ? [1, 0] : RATES.armed[kind] || [0, 0];
       // Their few lives can not grow by a tenth, so a part of them gets a whole one more. On average it is exact.
-      const base = swat ? SWAT.life : police ? (time > 240 ? 4 : 3) : 2 + (Math.random() < (time > 300 ? 0.6 : time > 180 ? 0.3 : 0) ? 1 : 0);
+      const base = swat ? SWAT.life : police ? (time >= GROW.police ? 4 : 3) : 2 + (Math.random() < (GROW.snitch.find(([from1]) => time >= from1) || [0, 0])[1] ? 1 : 0);
       const life = Math.floor(base * (1 + TOUGHER.more * Math.floor(level / TOUGHER.every)) + Math.random());
       opps.push({
         kind, who: Math.floor(Math.random() * { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS }[kind].length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
-        speed: swat ? SWAT.speed + between(-3, 3) : police ? mix(70, 80, hard) + between(-3, 3) : kind === 'fein' ? mix(...FEIN.speed, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
+        speed: swat ? SWAT.speed + between(-3, 3) : mix(...GROW.speed[kind], hard) + (kind === 'snitch' ? between(-5, 7) : between(-3, 3)),
         armed: time >= from && Math.random() < (kind === 'snitch' ? bats(time) : share), life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
     }
