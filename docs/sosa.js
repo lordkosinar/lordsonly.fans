@@ -158,6 +158,8 @@ window.sosaChiraq = (() => {
   };
 
   const WORLD = { w: 1120, h: 760 };
+  // locked: only the command menu opens it for now, how it is won is not decided yet
+  const MAPS = [{ id: 'oblock', name: 'O BLOCK', color: '#67b6ea' }, { id: 'downtown', name: 'DOWNTOWN', color: '#ff5fb0', locked: true }];
   const TILT = 0.68;               // how much we look from above: 0 from the side, 1.57 straight down
   const SQUASH = Math.sin(TILT);
 
@@ -215,6 +217,7 @@ window.sosaChiraq = (() => {
     pearl: ramp('5d6078 82869c a4a9bb c2c6d3 d9dce5 ebedf2 f7f8fb ffffff'),
     polo: ramp('08301c 0f4a2b 17683d 238a52 4fb67c'),
     aqua: ramp('0d3b46 14606f 1f8a9b 35b0bd 7fd8dc'),
+    neonpink: ramp('6a1240 b02470 ff5fb0 ffc0e2'),
     neon: ramp('5f7a10 9cc41c c8f03a e8ff8a'),
     taupe: ramp('3e342f 63564e 857870 a3968d c2b7ae'),
     wheat: ramp('4f2a0e 7d4a18 b07a30 d3a052'),
@@ -872,9 +875,10 @@ window.sosaChiraq = (() => {
   /* ---------- Things on the street ---------- */
 
   // A wreck. Its front is on the +x side.
-  function wreck(paint, { burnt = false, flatTires = false, seed = 1 } = {}) {
+  function wreck(paint, { burnt = false, flatTires = false, seed = 1, clean = false, taxi = false } = {}) {
     const parts = [];
     const rusty = (q, level = 0) => {
+      if (clean) return flat(paint, level);
       const r = smooth(q[0] * 0.16 + seed * 9, q[2] * 0.3 + q[1] * 0.14 + 40);
       return r > (burnt ? 0.58 : 0.7) ? flat(C.rust, level + (r > 0.76 ? -0.34 : -0.2)) : flat(paint, level);
     };
@@ -882,6 +886,7 @@ window.sosaChiraq = (() => {
       const x = q[0]; const z = q[2];
       if (Math.abs(n[1]) > 0.7) {
         if (Math.hypot(Math.abs(x) - 22, z + 6) < 6.8) return flat(C.black, -0.3);
+        if (taxi && Math.abs(z - 0.2) < 1.5 && Math.abs(x) < 30) return flat(Math.floor((x + 60) / 1.6) % 2 === (z > 0.2 ? 1 : 0) ? C.black : C.white);
         if ([-12, 2, 14].some((at) => Math.abs(x - at) < 0.5) && z > -4) return flat(paint, -0.35);
         if (Math.abs(z - 2.4) < 0.45) return flat(paint, -0.18);
         if (z > 2.9 && z < 3.8 && (Math.abs(x + 9) < 1.6 || Math.abs(x - 5) < 1.6)) return flat(C.steel, 0.3);
@@ -902,18 +907,20 @@ window.sosaChiraq = (() => {
       if (n[2] > 0.95) return rusty(q, -0.02);
       if (Math.abs(n[1]) > 0.6) {
         if (q[2] > 3.6 || q[2] < -2.9 || Math.abs(q[0] - 1) < 0.9 || q[0] > 15 - (q[2] + 4) * 1.05 || q[0] < -14.6 + (q[2] + 4) * 0.7) return rusty(q);
-        return noise(q[0] * 0.3 + seed, 7) > 0.55 ? flat(C.black, -0.25) : flat(pane, (q[0] + q[2] * 1.4 + 60) % 9 < 2 ? 0.3 : -0.12);
+        return !clean && noise(q[0] * 0.3 + seed, 7) > 0.55 ? flat(C.black, -0.25) : flat(pane, (q[0] + q[2] * 1.4 + 60) % 9 < 2 ? 0.3 : -0.12);
       }
       if (q[2] > 3.8 || Math.abs(q[1]) > 11.4 - (q[2] + 4) * 0.4) return rusty(q);
+      if (clean) return flat(pane, (q[1] + q[2] * 1.3 + 60) % 12 < 3 ? 0.3 : -0.05);
       // Broken windshield
       const a = Math.atan2(q[2], q[1] - 3); const r = Math.hypot(q[2] * 1.3, q[1] - 3);
       if (r < 2) return flat(C.black, -0.3);
       return !burnt && (Math.abs(((a + 9) * 2.2) % 1 - 0.5) > 0.42 || Math.abs(r - 5) < 0.35) && r < 9 ? flat(C.white, 0.05) : flat(pane, -0.05);
     }));
     [[22, 14], [22, -14], [-22, 14], [-22, -14]].forEach(([x, y], i) => {
-      if ((i + seed) % 4 === 0 || burnt) parts.push(box([x, y * 0.86, 2], [4, 2.4, 2.4], C.concrete));    // stands on a brick
+      if (!clean && ((i + seed) % 4 === 0 || burnt)) parts.push(box([x, y * 0.86, 2], [4, 2.4, 2.4], C.concrete));    // stands on a brick
       else parts.push(drum([x, y * 0.9, flatTires ? 4 : 4.8], flatTires ? 4.6 : 5.2, 1.9, C.black, (q, n) => (Math.abs(n[1]) > 0.7 && Math.hypot(q[0], q[2]) < 2.8 ? flat(C.gray, 0.1) : undefined), 1));
     });
+    if (taxi) parts.push(box([-2, 0, 24.6], [2.4, 6, 1.9], C.cream, () => flat(C.cream, 0.4)));
     return parts;
   }
 
@@ -979,6 +986,50 @@ window.sosaChiraq = (() => {
       if (q[0] > 0 && d < 3.9) return d < 0.9 || (d > 1.4 && d < 3.4 && Math.floor((a + Math.PI * 2 + 0.52) / (Math.PI / 3)) % 2) ? flat(C.black) : flat(C.gold, 0.3);
       return undefined;
     }), box([0, 0, 16.4], [0.6, 4.6, 2.2], C.steel), box([0, 0, 16.4], [4.6, 0.6, 2.2], C.steel)],
+  });
+  // A shipping container, high: how many on top of each other
+  const container = (colors, seed, high = 1) => Array.from({ length: high }, (_, k) => box([k * 2, 0, 16 + k * 32], [42, 14, 15.6], colors[k % colors.length], (q, n) => {
+    const paint = colors[k % colors.length]; const [x, y, z] = q;
+    if (Math.abs(z) > 14.2 && Math.abs(n[2]) < 0.5) return flat(paint, -0.3);
+    if (n[2] > 0.8) return flat(paint, Math.abs(y) > 12.6 || Math.abs(x) > 40.6 ? 0.12 : Math.floor((x + 90) / 3) % 2 ? -0.02 : -0.1);
+    if (smooth(x * 0.13 + seed * 7, z * 0.2 + y * 0.1 + 30) > 0.8) return flat(C.rust, -0.05);
+    if (Math.abs(n[0]) > 0.7) return flat(Math.abs(y) < 0.5 || Math.abs(Math.abs(y) - 7) < 0.6 ? C.steel : paint, Math.abs(Math.abs(y) - 7) < 0.6 ? 0.3 : -0.08);
+    if (Math.abs(x) > 40.4) return flat(paint, -0.3);
+    if (z > 3 && z < 8 && x > -34 && x < -8) return flat(C.white, Math.floor((x + 90) / 3) % 2 ? 0 : -0.2);                // a stripe instead of a name
+    return flat(paint, Math.floor((x + 90) / 3) % 2 ? 0.08 : -0.16);
+  }));
+  // A neon sign on two legs, w: half of its width
+  const board = (text, colors, w) => { const long1 = wide(text, 2); return [...[-1, 1].map((s) => tube([s * (w - 5), 0, 0], [s * (w - 5), 0, 30], 1.4, C.steel)), box([0, 0, 38], [w, 1.8, 10], C.black, (q, n) => {
+    if (n[1] < 0.7) return undefined;
+    if (Math.abs(q[0]) > w - 1.6 || Math.abs(q[2]) > 8.4) return flat(colors, 0.5);
+    let at = Math.floor(q[0] + long1 / 2); const j = Math.floor((5 - q[2]) / 2);
+    for (const sign of text) { const rows = FONT[sign]; const wide1 = rows ? (rows[0].length + 1) * 2 : 6; if (at < wide1) return rows && rows[j]?.[Math.floor(at / 2)] === '1' && at >= 0 ? flat(colors, 0.6) : flat(C.black, 0.05); at -= wide1; }
+    return flat(C.black, 0.05);
+  })]; };
+  Object.assign(MODELS, {
+    neonpark: () => board('OPEN 24H', C.neonpink, 38), neonport: () => board('PORT 64', C.aqua, 34), neonwash: () => board('CAR WASH', C.neonpink, 40), neonbbq: () => board('BBQ', C.orange, 20),
+    box1: () => container([C.puffer], 1), box2: () => container([C.teal], 2), box3: () => container([C.orange], 3), box4: () => container([C.denim], 4), box5: () => container([C.green], 5), boxes1: () => container([C.denim, C.orange], 6, 2), boxes2: () => container([C.teal, C.puffer], 7, 2),
+    // The elevated train runs over the avenue, this carries it
+    track: () => [...[-1, 1].flatMap((s) => [box([s * 74, 0, 38], [2.6, 2.6, 38], C.steel, (q) => flat(C.steel, Math.abs(q[0]) < 1 ? -0.15 : 0.12)), box([s * 74, 0, 2.4], [5, 5, 2.4], C.concrete), tube([s * 74, 0, 58], [s * 58, 0, 75], 1.3, C.steel)]),
+      box([0, 0, 79], [80, 2.6, 3.4], C.steel, (q) => (Math.abs(q[2]) > 2.2 || Math.floor((q[0] + q[2] + 200) / 5) % 2 ? flat(C.steel, 0.1) : flat(C.black)))],
+    signal: () => [tube([0, 0, 0], [0, 0, 52], 1.2, C.steel), drum([0, 0, 1.6], 2.8, 1.8, C.steel), box([0, 1.4, 50], [3, 2, 8], C.black, () => flat(C.black, 0.15))],
+    bench: () => [box([0, 1, 6], [13, 4, 0.9], C.wood), box([0, -3, 11], [13, 0.8, 3], C.wood, (q) => (Math.abs(q[2]) < 0.6 ? flat(C.black) : undefined)), ...[-10, 10].map((x) => box([x, 0, 3], [0.9, 4, 3], C.steel))],
+    news: () => [[-9, C.puffer], [0, C.denim], [9, C.gold]].flatMap(([x, color]) => [box([x, 0, 7.4], [3.8, 3.4, 5.6], color, (q, n) => (n[1] > 0.7 && q[2] > -0.6 && q[2] < 4.4 && Math.abs(q[0]) < 2.8 ? flat(C.white, Math.floor(q[2] * 1.3 + 9) % 2 ? 0 : -0.3) : undefined)), box([x, 0, 1], [1, 1, 1.4], C.steel)]),
+    vending: () => [box([0, 0, 15], [8, 5.6, 15], C.puffer, (q, n) => {
+      if (n[1] < 0.7) return undefined;
+      if (q[0] > 4.4) return flat(C.black, Math.hypot(q[0] - 6, q[2] - 2) < 1.2 ? 0.6 : 0.1);
+      if (q[2] < -9) return flat(C.black);
+      return Math.floor(q[2] + 60) % 5 === 0 ? flat(C.white, 0.1) : flat([C.lit1, C.neon, C.aqua, C.orange][Math.floor(chance(Math.floor(q[0] / 2.2 + 20) + Math.floor((q[2] + 60) / 5) * 9) * 4)], 0.5);
+    })],
+    hotdog: () => [box([0, 0, 10], [13, 7, 6], C.steel, (q, n) => (n[1] > 0.7 ? flat(q[2] > 2 ? C.gold : C.puffer, 0.15) : flat(C.steel, 0.35))), ...[-9, 9].map((x) => drum([x, 7, 4], 4, 1, C.black, undefined, 1)), tube([0, 0, 16], [0, 0, 38], 0.8, C.steel),
+      block([0, 0, 38], 24, [[0, 0, -1, 1], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * TAU), Math.sin(i / 8 * TAU), 2, 13])], C.puffer, (q) => flat(Math.floor((Math.atan2(q[1], q[0]) / TAU + 1) * 8 + 0.5) % 2 ? C.puffer : C.gold, 0.1))],
+    planter: () => [box([0, 0, 4], [9, 9, 4], C.concrete), ball([0, 0, 13], [8, 8, 7], C.green, (q) => flat(C.green, (noise(q[0] * 1.4 + 30, q[2] * 1.4 + q[1]) - 0.5) * 0.5)), ball([-3, 2, 19], [5, 5, 4.6], C.green, (q) => flat(C.green, (noise(q[0] * 1.4, q[2] * 1.4) - 0.4) * 0.5))],
+    cone: () => [box([0, 0, 0.6], [3.2, 3.2, 0.6], C.orange), ...[0, 1, 2, 3].map((k) => drum([0, 0, 2 + k * 2.2], 2.5 - k * 0.55, 1.2, k === 2 ? C.white : C.orange, () => flat(k === 2 ? C.white : C.orange, 0.15)))],
+    parksign: () => [tube([0, 0, 0], [0, 0, 44], 1.5, C.steel), drum([0, 0, 2], 3.4, 2.4, C.concrete), box([0, 0, 58], [13, 1.8, 15], C.navy, (q, n) => {
+      if (n[1] < 0.7) return undefined;
+      const [x, z] = [q[0], q[2]]; const sign = ['11110', '10001', '10001', '11110', '10000', '10000', '10000'][Math.floor((10 - z) / 3)]?.[Math.floor((x + 7.5) / 3)];
+      return Math.abs(x) > 11.4 || Math.abs(z) > 13.4 ? flat(C.aqua, 0.5) : sign === '1' ? flat(C.white, 0.5) : flat(C.navy, 0.25);
+    })],
   });
   /*
     The white SUV of the perk, after the first Audi Q7, its front is on the +x side. Flat blocks can not have its curves,
@@ -1179,7 +1230,10 @@ window.sosaChiraq = (() => {
   ];
   const wreckAt = (i, x, y, q = 0) => ({ key: `wreck${i}`, make: () => wreck(...wrecks[i]), x, y, q, hw: 35, hd: 14, z: 60 });
   const thing = (key, x, y, hw, hd, q = 0) => ({ key, make: MODELS[key], x, y, q, hw, hd });
-  const PROPS = [
+  const cars = [[C.gold, { taxi: true }], [C.navy], [C.puffer], [C.pearl], [C.black], [C.plum], [C.teal]];
+  const carAt = (i, x, y, q = 0) => ({ key: `car${i}`, make: () => wreck(cars[i][0], { clean: true, ...cars[i][1] }), x, y, q, hw: 35, hd: 14, z: 60 });
+  const boxAt = (key, x, y, q = 0) => ({ key, make: MODELS[key], x, y, q, hw: 42, hd: 14, tall: key.startsWith('boxes') ? 72 : 40 });
+  const OBLOCK = [
     // On the road and at its curbs
     wreckAt(0, 196, 226), wreckAt(2, 478, 262, 2), wreckAt(1, 668, 318, 2), wreckAt(3, 930, 226), wreckAt(4, 330, 320),
     thing('barrier', 792, 262, 22, 7), thing('barrier', 60, 290, 22, 7, 1), thing('barrier', 1046, 296, 22, 7),
@@ -1196,25 +1250,53 @@ window.sosaChiraq = (() => {
     thing('lamp', 130, 198, 2, 2), thing('lamp', 390, 198, 2, 2), thing('lamp', 610, 198, 2, 2), thing('lamp', 880, 198, 2, 2), thing('lamp', 1070, 198, 2, 2),
     thing('lamp', 440, 420, 2, 2), thing('lamp', 640, 510, 2, 2), thing('lamp', 1090, 450, 2, 2), thing('lamp', 120, 520, 2, 2), thing('lamp', 900, 420, 2, 2),
   ];
-  const TALL = new Set(['lamp', 'hoop', 'tree']);
+  const DOWNTOWN = [
+    // The avenue in front of the theatre
+    carAt(0, 176, 224), carAt(1, 372, 224, 2), carAt(4, 742, 224), carAt(0, 936, 224, 2), carAt(2, 262, 318, 2), carAt(5, 800, 318), carAt(3, 1010, 318, 2),
+    thing('barrier', 60, 270, 22, 7), thing('cone', 22, 262, 3, 3), thing('cone', 98, 262, 3, 3), thing('barrier', 1066, 262, 22, 7), thing('cone', 1030, 256, 3, 3),
+    // Sidewalks
+    thing('lamp', 60, 198, 2, 2), thing('lamp', 330, 198, 2, 2), thing('lamp', 790, 198, 2, 2), thing('lamp', 1050, 198, 2, 2),
+    thing('signal', 456, 198, 2, 2), thing('signal', 664, 198, 2, 2), thing('signal', 456, 346, 2, 2), thing('signal', 664, 346, 2, 2),
+    thing('dumpster', 232, 168, 21, 12), thing('vending', 130, 164, 8, 5), thing('planter', 482, 168, 9, 9), thing('planter', 640, 168, 9, 9), thing('can', 420, 172, 5.5, 5.5), thing('news', 712, 170, 13, 4), thing('bags', 890, 170, 10, 6), thing('vending', 994, 164, 8, 5), thing('hydrant', 566, 196, 3.4, 3.4), thing('canopen', 1094, 174, 5.5, 5.5),
+    thing('bench', 96, 362, 13, 5), thing('planter', 150, 362, 9, 9), thing('news', 214, 362, 13, 4), thing('can', 330, 362, 5.5, 5.5), thing('planter', 392, 362, 9, 9), thing('hotdog', 730, 362, 14, 8), thing('can', 768, 366, 5.5, 5.5), thing('bench', 872, 362, 13, 5), thing('planter', 930, 362, 9, 9), thing('hydrant', 1000, 346, 3.4, 3.4), thing('planter', 1078, 362, 9, 9),
+    // Under the train
+    ...[440, 540, 640].map((y) => ({ key: 'track', make: MODELS.track, x: 560, y, q: 0, hw: 80, hd: 4, feet: [-74, 74], tall: 0 })),
+    // Neon away from the houses
+    thing('neonport', 214, 396, 34, 3), thing('neonwash', 1040, 398, 40, 3), thing('neonpark', 850, 398, 38, 3), thing('neonbbq', 350, 396, 20, 3),
+    thing('lamp', 446, 470, 2, 2), thing('lamp', 672, 520, 2, 2), thing('lamp', 446, 590, 2, 2), thing('lamp', 672, 628, 2, 2),
+    // Container yard
+    boxAt('box1', 78, 450), boxAt('box2', 212, 446), boxAt('box3', 346, 470, 1), boxAt('boxes1', 90, 552), boxAt('box5', 236, 546), boxAt('box4', 146, 652), boxAt('boxes2', 290, 660), boxAt('box1', 400, 610, 1),
+    thing('barrel', 150, 498, 6, 6), thing('barrel', 340, 588, 6, 6), thing('bags', 60, 604, 10, 6), thing('cone', 296, 498, 3, 3), thing('cone', 412, 430, 3, 3), thing('dumpster', 40, 690, 21, 12), thing('lamp', 24, 486, 2, 2), thing('lamp', 300, 600, 2, 2), thing('lamp', 424, 690, 2, 2),
+    // Parking lot
+    thing('parksign', 684, 420, 3, 3), carAt(6, 724, 474, 1), carAt(3, 820, 474, 3), carAt(2, 868, 474, 1), carAt(1, 1012, 474, 3), carAt(4, 772, 650, 1), carAt(5, 916, 650, 3), carAt(0, 1060, 650, 1),
+    thing('barrel', 948, 560, 6, 6), thing('dumpster', 1086, 560, 21, 12, 1), thing('can', 700, 566, 5.5, 5.5), thing('bags', 836, 696, 10, 6), thing('lamp', 796, 560, 2, 2), thing('lamp', 1000, 566, 2, 2), thing('lamp', 684, 690, 2, 2), thing('cone', 962, 474, 3, 3), thing('cone', 724, 640, 3, 3),
+  ];
+  const TALL = new Set(['lamp', 'hoop', 'tree', 'signal', 'parksign', 'hotdog', 'neonpark', 'neonport', 'neonwash', 'neonbbq']);
   function propPicture(prop) {
     return once(`${prop.key}/${prop.q}`, () => {
-      const big = prop.key.startsWith('wreck');
-      const w = big ? 96 : TALL.has(prop.key) ? 64 : 64; const h = big ? 86 : TALL.has(prop.key) ? 84 : 60;
-      const canvas = render(prop.make(), { w, h, ox: w / 2, oy: TALL.has(prop.key) ? 66 : h * 0.62, yaw: prop.q * Math.PI / 2, dither: big });
-      canvas.ox = w / 2; canvas.oy = TALL.has(prop.key) ? 66 : h * 0.62;
+      const big = prop.key.startsWith('wreck') || prop.key.startsWith('car'); const long1 = prop.key.startsWith('box'); const tall = TALL.has(prop.key);
+      const [w, h, oy] = prop.key === 'track' ? [170, 104, 94] : long1 ? [100, prop.tall + 74, prop.tall + 40] : big ? [96, 86, 86 * 0.62] : tall ? [prop.key.startsWith('neon') ? 90 : 64, 84, 72] : [64, 60, 60 * 0.62];
+      const canvas = render(prop.make(), { w, h, ox: w / 2, oy: ['lamp', 'hoop', 'tree'].includes(prop.key) ? 66 : oy, yaw: prop.q * Math.PI / 2, dither: big || long1 });
+      canvas.ox = w / 2; canvas.oy = ['lamp', 'hoop', 'tree'].includes(prop.key) ? 66 : oy;
       return canvas;
     });
   }
 
   // What nobody can walk or shoot through, as rectangles on the ground
-  const ALLEYS = [[352, 404], [744, 796]];
   const WALL = 152;                // the houses end here
-  const SOLID = [
-    { x: -80, y: -60, w: 80 + ALLEYS[0][0], h: 60 + WALL }, { x: ALLEYS[0][1], y: -60, w: ALLEYS[1][0] - ALLEYS[0][1], h: 60 + WALL }, { x: ALLEYS[1][1], y: -60, w: 1200 - ALLEYS[1][1], h: 60 + WALL },
-    { x: -80, y: 716, w: 80 + 296, h: 120 }, { x: 376, y: 716, w: 336, h: 120 }, { x: 792, y: 716, w: 420, h: 120 },
-    ...PROPS.map((p) => { const [w, h] = p.q % 2 ? [p.hd, p.hw] : [p.hw, p.hd]; return { x: p.x - w, y: p.y - h * SQUASH, w: w * 2, h: h * 2 * SQUASH }; }),
+  // alleys: gaps between the houses, exits: the ways out at the bottom, start: where the player stands first
+  const GROUNDS = [
+    { props: OBLOCK, alleys: [[352, 404], [744, 796]], exits: [[296, 376], [712, 792]], start: [420, 296] },
+    { props: DOWNTOWN, alleys: [[262, 314], [818, 870]], exits: [[190, 250], [472, 648], [936, 1000]], start: [560, 290] },
   ];
+  // The walls between the gaps from left to right
+  const between1 = (gaps, y, h) => [[-80, -80], ...gaps, [1200, 1200]].slice(1).map(([a], i, all) => { const from = i ? all[i - 1][1] : -80; return { x: from, y, w: a - from, h }; });
+  for (const g of GROUNDS) {
+    g.solid = [...between1(g.alleys, -60, 60 + WALL), ...between1(g.exits, 716, 120),
+      ...g.props.flatMap((p) => { if (p.feet) return p.feet.map((x) => ({ x: p.x + x - 5, y: p.y - 4, w: 10, h: 8 })); const [w, h] = p.q % 2 ? [p.hd, p.hw] : [p.hw, p.hd]; return [{ x: p.x - w, y: p.y - h * SQUASH, w: w * 2, h: h * 2 * SQUASH }]; })];
+  }
+  // The map that is played now
+  let PROPS = OBLOCK; let { alleys: ALLEYS, solid: SOLID } = GROUNDS[0];
   function cross(ax, ay, bx, by, box1, grow = 0) {
     let t0 = 0; let t1 = 1;
     for (const [a, d, lo, hi] of [[ax, bx - ax, box1.x - grow, box1.x + box1.w + grow], [ay, by - ay, box1.y - grow, box1.y + box1.h + grow]]) {
@@ -1248,11 +1330,12 @@ window.sosaChiraq = (() => {
   const CELL = 14;
   const GRID = { x: -42, y: 0, w: Math.ceil((WORLD.w + 84) / CELL), h: Math.ceil((WORLD.h + 42) / CELL) };
   const cellOf = (x, y) => clamp(Math.floor((y - GRID.y) / CELL), 0, GRID.h - 1) * GRID.w + clamp(Math.floor((x - GRID.x) / CELL), 0, GRID.w - 1);
-  const blocked = new Uint8Array(GRID.w * GRID.h);
-  for (let j = 0; j < GRID.h; j++) {
+  for (const g of GROUNDS) g.blocked = new Uint8Array(GRID.w * GRID.h);
+  let { blocked } = GROUNDS[0];
+  for (const g of GROUNDS) for (let j = 0; j < GRID.h; j++) {
     for (let i = 0; i < GRID.w; i++) {
       const x = GRID.x + (i + 0.5) * CELL; const y = GRID.y + (j + 0.5) * CELL;
-      if (SOLID.some((s) => Math.hypot(x - clamp(x, s.x, s.x + s.w), y - clamp(y, s.y, s.y + s.h)) < 6)) blocked[j * GRID.w + i] = 1;
+      if (g.solid.some((s) => Math.hypot(x - clamp(x, s.x, s.x + s.w), y - clamp(y, s.y, s.y + s.h)) < 6)) g.blocked[j * GRID.w + i] = 1;
     }
   }
   const way = new Float32Array(GRID.w * GRID.h);
@@ -1352,25 +1435,141 @@ window.sosaChiraq = (() => {
     brick: ramp('3a2320 54332b 704639 8d5d4a a87661'), tan: ramp('463a30 655443 86715a a58e72 c0a98a'), yellow: ramp('6b5316 a98423 d8b13c'), paint: ramp('77757f a5a3aa cfcdd2'),
     window: ramp('0e1122 171c33 232b4a'), lit: ramp('a3612a e09a45 ffcf7a fff0bd'), roof: ramp('100f17 191822 23222e 31303e'),
   };
-  const LAMPS = PROPS.filter((p) => p.key === 'lamp').map((p) => [p.x, p.y + 14, 92]).concat(PROPS.filter((p) => p.key === 'barrel').map((p) => [p.x, p.y, 58]));
+  // [x, y, reach, color]: what lights the ground
+  const lampsOf = (props) => props.flatMap((p) => ({ lamp: [[p.x, p.y + 14, 92]], barrel: [[p.x, p.y, 58]], vending: [[p.x, p.y + 12, 44, [70, 60, 90]]], parksign: [[p.x, p.y + 10, 70, [10, 90, 110]]], hotdog: [[p.x, p.y + 6, 50, [90, 60, 20]]], neonpark: [[p.x, p.y + 26, 100, [150, 40, 100]]], neonwash: [[p.x, p.y + 26, 110, [150, 40, 100]]], neonport: [[p.x, p.y + 26, 110, [10, 110, 130]]], neonbbq: [[p.x, p.y + 20, 80, [150, 75, 15]]] })[p.key] || []);
+  GROUNDS[0].lamps = lampsOf(OBLOCK);
+  GROUNDS[1].lamps = [...lampsOf(DOWNTOWN), [800, 318, 62, [110, 20, 160]], [262, 318, 60, [20, 100, 140]]];      // two of the cars have a light under them
 
-  // Painted in parts, so that the page does not freeze meanwhile.
+  /* ---------- Downtown ---------- */
+
+  // flicker: a broken one, off: its color without light
+  const NEONS = [
+    { text: 'LIQUOR', x: 28, y: 84, size: 4, color: '#ff3d5e' }, { text: '24H', x: 170, y: 90, size: 3, color: '#3df0e0', flicker: 1 },
+    { text: 'HOTEL', x: 340, y: 50, size: 4, color: '#ff5fb0', flicker: 5 }, { text: 'VACANCY', x: 354, y: 92, size: 2, color: '#6cff7a' },
+    { text: 'CHICAGO', x: 502, y: 38, size: 5, color: '#ffcf3f' }, { text: 'THE LOOP', x: 698, y: 92, size: 3, color: '#5aa2ff' },
+    { text: 'DEEP DISH', x: 882, y: 90, size: 3, color: '#ff9d3b' }, { text: 'ARCADE', x: 1006, y: 58, size: 4, color: '#c05aff', flicker: 3 },
+  ];
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  for (const s of NEONS) { s.w = wide(s.text, s.size); s.h = s.size * 5; s.light = rgb(s.color).map((v) => v * (s.size < 3 ? 0.12 : 0.55)); s.off = `rgb(${rgb(s.color).map((v) => Math.round(v * 0.28)).join(' ')})`; }
+  // The bulbs around the board of the theatre run around
+  const BOARD = { x: 488, y: 88, w: 156, h: 34 };
+  const BULBS = []; for (let x = BOARD.x; x <= BOARD.x + BOARD.w; x += 6) BULBS.push([x, BOARD.y - 3], [x, BOARD.y + BOARD.h + 2]); for (let y = BOARD.y + 3; y < BOARD.y + BOARD.h; y += 6) BULBS.push([BOARD.x - 3, y], [BOARD.x + BOARD.w + 2, y]);
+  const VENTS = [[118, 300], [560, 380], [690, 268], [980, 290], [452, 520]];
+  // What stands along the avenue. front: the light of its shop windows
+  const TOWERS = [
+    { to: 150, wall: 'brick', kind: 'old', front: 'c0394f' }, { to: 262, wall: 'dark', kind: 'glass', front: '2a8f8a' }, { to: 262, wall: 'brick', kind: 'old' },
+    { to: 470, wall: 'tan', kind: 'old', front: 'b0487e' }, { to: 662, wall: 'brick', kind: 'theatre', front: 'e0a040' }, { to: 818, wall: 'dark', kind: 'glass', front: '3d6fc0' },
+    { to: 870, wall: 'dark', kind: 'glass' }, { to: 988, wall: 'tan', kind: 'old', front: 'd97a2a' }, { to: 1120, wall: 'dark', kind: 'glass', front: '8a3fc0' },
+  ];
+  TOWERS.forEach((o, i) => { o.from = i ? TOWERS[i - 1].to : 0; if (o.front) { const c = o.front; o.shop = ramp(`${[0.35, 0.6, 1].map((k) => [0, 2, 4].map((j) => Math.round(parseInt(c.slice(j, j + 2), 16) * k).toString(16).padStart(2, '0')).join('')).join(' ')} fff0bd`); } });
+  const cool = ramp('2a3a5c 4f74a8 8fc4e8 dff2ff'); const dark = ramp('0b0d16 121624 1b2133 28304a 3a4566');
+  function tower(x, y) {
+    const o = TOWERS.find((one) => x < one.to && one.to > one.from); const u = x - o.from; const width = o.to - o.from; const n = TOWERS.indexOf(o);
+    const wall = o.wall === 'dark' ? dark : G[o.wall];
+    if (o.kind === 'theatre') {
+      if (x >= BOARD.x && x < BOARD.x + BOARD.w && y >= BOARD.y && y < BOARD.y + BOARD.h) return [G.lit, 0.95];
+      if (y > BOARD.y - 6 && y < BOARD.y + BOARD.h + 6 && x > BOARD.x - 6 && x < BOARD.x + BOARD.w + 6) return [G.brick, 0.1];
+      if (y < 80 && x > 494 && x < 640) return [dark, y < 32 || y > 68 ? 0.7 : 0.15];
+    }
+    if (y > 112 && o.shop) {
+      // Shop windows and a door
+      if (y < 116) return [G.curb, 0.35];
+      const pane = u % 38; const door = Math.abs(u - width / 2) < 12;
+      if (door) return Math.abs(u - width / 2) < 1 || Math.abs(u - width / 2) > 10 ? [dark, 0.2] : [o.shop, 0.45 + (y < 126 ? 0.3 : 0)];
+      if (pane < 4 || y > 146 || u < 4 || width - u < 4) return [wall, 0.3];
+      if (y > 132 && chance(Math.floor(u / 7) * 3 + n * 50) > 0.45 && y > 134 + chance(Math.floor(u / 7) + n * 9) * 8) return [dark, 0.1];           // things in the window
+      return [o.shop, 0.85 - (y - 116) * 0.014 + ((u + y) % 23 < 3 ? 0.2 : 0)];
+    }
+    if (o.kind === 'glass') {
+      const cx = Math.floor(u / 9); const cy = Math.floor(y / 11); const id = chance(cx * 13 + cy * 57 + n * 400);
+      if (u % 9 === 0 || y % 11 < 2) return [dark, 0.55];
+      if (id > 0.7) return [id > 0.86 ? cool : G.lit, 0.5 + (y % 11) * 0.03 + (id - 0.7)];
+      return [dark, 0.2 + ((u + y * 2) % 60 < 9 ? 0.25 : 0) + (noise(x, y) - 0.5) * 0.08];
+    }
+    let level = 0.42 + (noise(x >> 2, y >> 1) - 0.5) * 0.2;
+    if (y % 4 === 0) level -= 0.14;
+    if (u < 3 || width - u < 3) level -= 0.2;
+    const wx = (u - 6) % 24; const wy = y % 30; const col = Math.floor((u - 6) / 24);
+    if (u > 6 && col < Math.floor((width - 10) / 24) && wx > 5 && wx < 19 && wy > 4 && wy < 25) {
+      if (wx === 6 || wx === 18 || wy === 5 || wy === 24) return [G.curb, 0.3];
+      const id = chance(col * 7 + Math.floor(y / 30) * 31 + n * 100);
+      return id < 0.38 ? [G.lit, 0.7 - wy * 0.015 + (wx < 9 || wx > 15 ? -0.25 : 0)] : [G.window, (wx + wy) % 11 < 3 ? 0.9 : 0.35];
+    }
+    return [wall, level];
+  }
+  // The ground of Downtown. The third value: how much the wet road mirrors the neon
+  function avenue(x, y, grain, patch) {
+    if (y < WALL) { if (!ALLEYS1.some(([a, b]) => x >= a && x < b)) return [...tower(x, y), 0]; return [G.road, 0.3 + grain + patch * 0.2 - (ALLEYS1.some(([a, b]) => x < a + 5 || x >= b - 5) ? 0.2 : 0), 0.5]; }
+    const puddle = smooth(x * 0.022 + 60, y * 0.045 + 11); const wet = puddle > 0.6 ? 1.5 : 0.75;
+    const cross1 = x >= 470 && x < 650;
+    const road = (level) => [G.road, level + grain + (patch - 0.5) * 0.35 - (puddle > 0.6 ? 0.2 : 0), wet];
+    const slab = (a, b) => [G.walk, 0.42 + grain * 0.7 + (patch - 0.5) * 0.3 - (x % a === 0 || y % b === 0 ? 0.28 : 0), 0.45];
+    if (y >= 716) {
+      const gate = GROUNDS[1].exits.some(([a, b]) => x >= a && x < b);
+      if (gate) return road(0.36);
+      if (y < 722) return [G.curb, y < 718 ? 0.9 : 0.4, 0];
+      return x % 70 > 24 && x % 70 < 50 && y > 728 && y < 746 ? [G.walk, y < 732 ? 0.7 : x % 3 ? 0.25 : 0.1, 0] : [G.roof, 0.4 + grain * 0.6, 0];
+    }
+    if (y < 206) return y < WALL + 4 ? [G.walk, 0.15, 0.3] : slab(28, 27);
+    if (y < 210) return [G.curb, y === 206 ? 0.95 : 0.4 + grain, 0.5];
+    if (y < 332 || (cross1 && y < 716)) {
+      const worn = smooth(x * 0.3, y * 0.3);
+      // Crosswalks at the corner
+      const zebra = (y >= 214 && y < 328 && ((x > 446 && x < 466) || (x > 654 && x < 674)) && y % 14 < 8) || (cross1 && x > 476 && x < 644 && y > 336 && y < 358 && x % 14 < 8);
+      if (zebra && worn > 0.2) return [G.paint, 0.4 + grain + worn * 0.2, wet];
+      if (y < 332) {
+        if (!cross1 && Math.abs(y - 270) < 5 && Math.abs(y - 270) > 1 && worn > 0.2) return [G.yellow, 0.42 + grain, wet];
+        if (!cross1 && (y === 240 || y === 241 || y === 300 || y === 301) && x % 44 < 22 && worn > 0.25) return [G.paint, 0.4 + grain, wet];
+      } else if (y > 380) {
+        // Shadow of the track: two rails and the ties between them
+        const d = Math.abs(x - 560); if (d < 44 && (y % 12 < 5 || Math.abs(d - 20) < 3)) return road(0.14);
+      }
+      if (VENTS.some(([vx, vy]) => Math.hypot(x - vx, (y - vy) * 1.5) < 9)) return [G.walk, (x + y) % 4 < 2 ? 0.35 : 0.1, 0.2];
+      return road(0.38);
+    }
+    if (y < 336 || (y < 716 && ((x >= 466 && x < 470) || (x >= 650 && x < 654)))) return [G.curb, y === 332 ? 0.95 : 0.45 + grain, 0.5];
+    if (y < 386 || (x > 432 && x < 690)) return slab(28, 25);
+    if (x < 433) {
+      // Container yard: worn concrete with yellow lines
+      if (x > 429 || y < 390) return [G.curb, 0.35];
+      const line = (y > 488 && y < 512) || (y > 594 && y < 618); const edge1 = y === 489 || y === 490 || y === 511 || y === 595 || y === 596 || y === 617;
+      if (line && edge1 && smooth(x * 0.2, y * 0.2) > 0.3) return [G.yellow, 0.45 + grain, 0.5];
+      const oil = smooth(x * 0.05 + 30, y * 0.07 + 9);
+      return [G.walk, 0.26 + grain + (patch - 0.5) * 0.4 - (x % 72 === 0 || y % 53 === 0 ? 0.2 : 0) - (oil > 0.76 ? 0.18 : 0), 0.4];
+    }
+    // Parking lot
+    if (x < 694) return [G.curb, 0.4];
+    if ((x - 700) % 48 < 2 && x > 699 && ((y > 424 && y < 520) || (y > 602 && y < 700)) && smooth(x * 0.3, y * 0.2) > 0.25) return [G.paint, 0.45 + grain, wet];
+    const arrow = Math.abs(y - 560); if (x > 860 && x < 900 && arrow < 8 && (arrow < 2 || (x > 884 && arrow < (900 - x) * 0.55))) return [G.paint, 0.35 + grain, wet];
+    return road(0.42);
+  }
+  const ALLEYS1 = GROUNDS[1].alleys;
+
+  // Painted in parts, so that the page does not freeze meanwhile. rush: the longest time of one part
   let street = null;
-  async function makeStreet() {
-    if (street) return;
+  async function makeStreet(n = 0, rush = 24) {
+    const me = GROUNDS[n];
+    if (!me.street) me.street = await (me.painting = me.painting || paintStreet(n, rush));
+    return me.street;
+  }
+  function useMap(n) { ({ alleys: ALLEYS, solid: SOLID, blocked, props: PROPS } = GROUNDS[n]); street = GROUNDS[n].street; }
+  async function paintStreet(n, rush) {
+    const LAMPS = GROUNDS[n].lamps; const ALLEYS = GROUNDS[n].alleys;
+    // The neon falls down on the ground under each sign
+    const under = n ? Array.from({ length: WORLD.w }, (_, x) => NEONS.reduce((sum, s) => { const d = Math.max(0, s.x - x, x - s.x - s.w); const k = Math.exp(-d * d / 500); return sum.map((v, i) => v + s.light[i] * k); }, [0, 0, 0])) : null;
     const { w, h } = WORLD;
     const image = new ImageData(w, h); const data = new Uint32Array(image.data.buffer);
     const cracked = (x, y) => Math.abs(smooth(x * 0.03 + 5, y * 0.03) - 0.5) < 0.012 && smooth(x * 0.012, y * 0.012 + 8) > 0.45;
     const inside = (x, y, a, b, c, d) => x >= a && x < c && y >= b && y < d;
     let rest = performance.now();
     for (let y = 0; y < h; y++) {
-      if (performance.now() - rest > 24) { await new Promise((done) => { setTimeout(done, 0); }); rest = performance.now(); }
+      if (performance.now() - rest > rush) { await new Promise((done) => { setTimeout(done, 0); }); rest = performance.now(); }
       const lamps = LAMPS.filter(([, ly, lr]) => Math.abs(y - ly) * 1.35 < lr);
       for (let x = 0; x < w; x++) {
         const grain = (noise(x, y) - 0.5) * 0.16; const patch = smooth(x * 0.045, y * 0.045);
-        let colors; let level;
+        let colors; let level; let mirror = 0;
         const alley = ALLEYS.some(([a, b]) => x >= a && x < b);
-        if (y < WALL && !alley) { [colors, level] = house(x, y); } else if (y < WALL) {
+        if (n) { [colors, level, mirror] = avenue(x, y, grain, patch); } else if (y < WALL && !alley) { [colors, level] = house(x, y); } else if (y < WALL) {
           colors = G.road; level = 0.35 + grain + patch * 0.2;
           if (ALLEYS.some(([a, b]) => x < a + 5 || x >= b - 5)) level -= 0.25;
         } else if (y < 206) {
@@ -1421,35 +1620,53 @@ window.sosaChiraq = (() => {
           }
         }
         // Night with yellow light under the lamps
-        let light = 0;
-        for (const [lx, ly, r] of lamps) { const dx = x - lx; const dy = (y - ly) * 1.35; if (dx > -r && dx < r) { const d = 1 - Math.hypot(dx, dy) / r; if (d > 0) light += d; } }
+        let light = 0; let red = 0; let green = 0; let blue = 0;
+        for (const [lx, ly, r, own] of lamps) { const dx = x - lx; const dy = (y - ly) * 1.35; if (dx > -r && dx < r) { const d = 1 - Math.hypot(dx, dy) / r; if (d > 0) { if (own) { red += own[0] * d; green += own[1] * d; blue += own[2] * d; } else light += d; } } }
+        if (n && y < WALL) {
+          for (const s of NEONS) { const d = Math.hypot(Math.max(0, s.x - x, x - s.x - s.w), Math.max(0, s.y - y, y - s.y - s.h)); if (d < 26) { const k = (1 - d / 26) * 0.55; red += s.light[0] * k; green += s.light[1] * k; blue += s.light[2] * k; } }
+        } else if (mirror && y < 470) {
+          // Long smears on the wet road, torn by its waves
+          const k = mirror * Math.exp(-(y - WALL) / 85) * (0.35 + smooth(x * 0.13, y * 0.42 + 90) * 0.9); const [a, b, c1] = under[x];
+          red += a * k; green += b * k; blue += c1 * k;
+        }
         light = Math.floor(Math.min(1, light) * 5 + bayer(x, y)) / 5;
         const c = colors.glow ? colors[0] : step(colors, clamp(level + (bayer(x, y) - 0.5) * 0.1));
-        const power = colors === G.lit ? 1 : 0.74 + light * 0.62;
-        const part = (s, warm) => Math.min(255, (c >>> s & 255) * power + (colors === G.lit ? 0 : light * warm)) << s;
-        data[y * w + x] = (255 << 24 | part(16, 0) | part(8, 13) | part(0, 26)) >>> 0;
+        const own = colors === G.lit || (n && y < WALL && (colors === cool || TOWERS.some((o) => o.shop === colors))); const power = own ? 1 : (n ? 0.72 : 0.74) + light * 0.62; const dots = bayer(x, y) * 14;
+        const neon = (v) => (n ? Math.floor((v + dots) / 14) * 14 : 0);
+        const part = (s, warm, more) => Math.min(255, (c >>> s & 255) * power + (own ? 0 : light * warm + neon(more))) << s;
+        data[y * w + x] = (255 << 24 | part(16, 0, blue) | part(8, 13, green) | part(0, 26, red)) >>> 0;
       }
     }
     const canvas = sheet(w, h);
     const pen = canvas.getContext('2d');
     pen.putImageData(image, 0, 0);
+    if (n) {
+      for (const s of NEONS) {
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) write(pen, s.text, s.x + dx, s.y + dy, s.off, s.size, null);
+        write(pen, s.text, s.x, s.y, s.color, s.size, null);
+      }
+      middle(pen, 'TONIGHT', BOARD.x + BOARD.w / 2, BOARD.y + 5, '#a3142b', 2, null); middle(pen, 'SOSA LIVE', BOARD.x + BOARD.w / 2, BOARD.y + 19, '#1a1020', 2, null);
+      write(pen, 'NO SNITCHING', 850, 578, '#6d6b78', 2, null); write(pen, 'CHI', 538, 300, '#6d6b78', 5, null);
+    } else {
     // Paint on the walls and on the road
     write(pen, 'O BLOCK', 26, 124, '#e8e4ea', 3, '#4a1020');
     write(pen, 'CHIRAQ', 640, 124, '#f0505a', 3, '#1a0a12');
     write(pen, '64TH', 862, 128, '#67b6ea', 3, '#101a2c');
     write(pen, 'NO SNITCHING', 442, 132, '#ffcf3f', 2, '#2a1a08');
     write(pen, 'O BLOCK', 219, 548, '#8fa6c6', 3, null);
+    }
     for (let i = 0; i < 90; i++) {
       // Litter
       const x = chance(i) * w; const y = 160 + chance(i + 300) * 545;
       pen.fillStyle = ['#a5a3aa', '#c9a86a', '#7a2a34', '#3f7f43', '#8b8aa0'][i % 5];
       pen.fillRect(Math.floor(x), Math.floor(y), 1 + i % 3, 1 + (i >> 1) % 2);
     }
-    street = canvas;
+    return canvas;
   }
 
   // Front wall of the houses: color and light of one point
   function house(x, y) {
+    const ALLEYS = GROUNDS[0].alleys;
     const n = x < ALLEYS[0][0] ? 0 : x < ALLEYS[1][0] ? 1 : 2;
     const from = [0, ALLEYS[0][1], ALLEYS[1][1]][n]; const to = [ALLEYS[0][0], ALLEYS[1][0], WORLD.w][n];
     const wall = n === 1 ? G.tan : G.brick;
@@ -1488,7 +1705,7 @@ window.sosaChiraq = (() => {
 
   return function start({ audio, base = '', calm = false, letters = [], allFits = false, ladder = null, onReady, onEnd }) {
     // What can be typed in the command menu, by the number that a text makes
-    const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } sync().catch(() => {}); return 'ALL FITS UNLOCKED'; } };
+    const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } sync().catch(() => {}); return 'EVERYTHING UNLOCKED'; } };
     const numberOf = (text) => [...text].reduce((all, sign) => (all * 131 + sign.charCodeAt(0)) % 9999991, 7);
     const root = document.createElement('div');
     root.id = 'game';
@@ -1546,6 +1763,11 @@ window.sosaChiraq = (() => {
     let outfit = 0;
     try { outfit = clamp(Number(localStorage.getItem('sosa-outfit')) || 0, 0, OUTFITS.length - 1); } catch { /* private window */ }
     if (!unlocked(outfit)) outfit = 0;
+    let ground1 = 0;               // the map that is played
+    const mapOpen = (i) => everything || !MAPS[i].locked;
+    let wanted = 0;                // the map from the last time
+    try { wanted = clamp(Number(localStorage.getItem('sosa-map')) || 0, 0, MAPS.length - 1); } catch { /* private window */ }
+    if (!mapOpen(wanted)) wanted = 0;
     let opened = null;             // the fit that was unlocked in this round: { fit, left } seconds of its announcement
     const power = () => FITS[OUTFITS[outfit].id];
     const audiSeconds = () => (power().audi || PERKS.audi).seconds;
@@ -1563,7 +1785,8 @@ window.sosaChiraq = (() => {
     try { record = Number(localStorage.getItem('sosa')) || 0; } catch { /* private window */ }
 
     function reset() {
-      hero = { x: 420, y: 296, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      const [startX, startY] = GROUNDS[ground1].start;
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2314,9 +2537,15 @@ window.sosaChiraq = (() => {
       }
       pen.globalAlpha = 1;
       const list = [];
-      for (const p of PROPS) if (near(p.x, p.y, 80)) list.push([p.y, () => {
+      if (ground1) neon(now, near);
+      // Nobody may hide behind a container: it gets clear.
+      const hides = (p) => (p.tall || p.feet) && [hero, ...opps, ...drops].some((o) => o.y < p.y - (p.feet ? 46 : 0) && o.y > p.y - (p.feet ? 68 : p.tall) - 14 && Math.abs(o.x - p.x) < (p.q % 2 ? p.hd : p.hw) + 4);
+      for (const p of PROPS) if (near(p.x, p.y, 110)) list.push([p.y, () => {
         const picture = propPicture(p);
+        if (hides(p)) pen.globalAlpha = 0.5;
         at(picture, p.x, p.y, picture.ox, Math.round(picture.oy));
+        pen.globalAlpha = 1;
+        if (p.key === 'signal') { const go = Math.floor(now / 7 + (p.y > 300 ? 0 : 1)) % 2; pen.fillStyle = go ? '#39ff7a' : '#ff3d4a'; pen.fillRect(p.x - 1, p.y + (go ? -39 : -48), 3, 3); pen.drawImage(glow(9, go ? '#39ff7a' : '#ff3d4a'), p.x - 9, p.y - (go ? 45 : 54)); }
         if (p.key === 'barrel') fire(p.x, p.y - 14, now);
       }]);
       for (const o of opps) if (near(o.x, o.y)) list.push([o.y, () => {
@@ -2382,6 +2611,22 @@ window.sosaChiraq = (() => {
         beam('255 40 60', 0, wave); beam('50 110 255', W, 1 - wave);
       }
       if (hero.hurt > 0 && state === 'playing') { pen.fillStyle = '#cf2c3f'; const t = Math.ceil(hero.hurt * 10); pen.fillRect(0, 0, W, t); pen.fillRect(0, H - t, W, t); pen.fillRect(0, 0, t, H); pen.fillRect(W - t, 0, t, H); }
+    }
+
+    // Everything that lives in Downtown: broken signs, running bulbs, steam from the road and the light of a train above
+    function neon(now, near) {
+      if (camera.y < WALL) {
+        for (const s of NEONS) if (s.flicker && !calm) { const k = (now + s.flicker) % 6.5; if ((k < 0.09 || (k > 0.2 && k < 0.42) || (k > 3 && k < 3.06)) && near(s.x + s.w / 2, s.y, 120)) write(pen, s.text, s.x, s.y, s.off, s.size, null); }
+        const run = calm ? 0 : Math.floor(now * 5);
+        BULBS.forEach(([x, y], i) => { const on = (Math.floor(i / 2) + run) % 3; pen.fillStyle = on ? '#fff0bd' : '#8a3a1a'; pen.fillRect(x - 1, y - 1, 3, 3); });
+      }
+      const train = calm ? -1 : (now % 34) * 420 - 900;
+      if (train > 0 && train < 2400) { pen.fillStyle = 'rgb(255 226 160 / 0.13)'; for (let k = 0; k < 22; k++) { const y = 760 - train + k * 34; if (y > 372 && y < 752) { pen.fillRect(520, y, 26, 22); pen.fillRect(574, y, 26, 22); } } }
+      for (const [x, y] of VENTS) if (near(x, y)) for (let k = 0; k < 7; k++) {
+        const age = ((calm ? 1 : now) * 0.35 + k / 7) % 1; const size = Math.round(3 + age * 9);
+        pen.globalAlpha = (1 - age) * 0.2; pen.fillStyle = '#c2c6d2'; pen.fillRect(Math.round(x + Math.sin(k * 2.3 + age * 3) * (3 + age * 7) - size / 2), Math.round(y - age * 34 - size / 2), size, Math.round(size * 0.7));
+      }
+      pen.globalAlpha = 1;
     }
 
     function drawHero() {
@@ -2558,8 +2803,10 @@ window.sosaChiraq = (() => {
         pen.drawImage(a, x, topAt); pen.drawImage(b, x + a.width + 6, topAt); under = topAt + a.height;
       }
       middle(pen, player ? `${player.name}, CHOOSE YOUR OUTFIT` : 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
-      if (gallery()) slides(now, under + 18); else grids(under + 18);
+      const tall1 = H > W; mapAt = tall1 ? under + 17 : Math.max(25, Math.ceil(58 / scale)) + inset[0];      // not under the cross
+      if (gallery()) slides(now, under + (tall1 ? 36 : 18)); else grids(under + (tall1 ? 36 : 18));
       const b1 = menuButton();
+      const b3 = mapButton(); frameBox(b3.x, b3.y, b3.w, b3.h, MAPS[ground1].color, 'rgb(8 7 14 / 0.7)'); middle(pen, mapText(), b3.x + b3.w / 2, b3.y + 5, MAPS[ground1].color);
       frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
       if (ladder) { const b2 = ladderButton(); frameBox(b2.x, b2.y, b2.w, b2.h, '#c98a1c', 'rgb(8 7 14 / 0.7)'); middle(pen, 'LADDER', b2.x + b2.w / 2, b2.y + 5, '#ffcf3f'); }
       if (menu) menuBox();
@@ -2660,6 +2907,47 @@ window.sosaChiraq = (() => {
     let menuKeys = [];             // places of its keys, the last one is the box itself
     const menuButton = () => ({ x: 6 + inset[3], y: 6 + inset[0], w: 47, h: 15 });
     const ladderButton = () => { const b = menuButton(); return H > W ? { ...b, x: b.x + b.w + 5 } : { ...b, y: b.y + b.h + 4 }; };
+    let mapAt = 0;
+    const mapText = () => `MAP: ${MAPS[ground1].name}`;
+    const mapButton = () => { const w = wide(mapText()) + 14; return { x: H > W ? Math.round((W - w) / 2) : W - w - 6 - inset[1], y: mapAt, w, h: 15 }; };
+    function openMaps() { menu = { kind: 'maps', text: '', note: '', on: ground1 }; sound.choose(); }
+    async function takeMap(i) {
+      if (!menu || menu.busy) return;
+      menu.on = i;
+      if (!mapOpen(i)) { sound.no(); return; }
+      const mine1 = menu; mine1.busy = true;
+      await makeStreet(i); if (state === 'over') return;
+      ground1 = i; useMap(i); reset(); store({ 'sosa-map': i }); sound.go();
+      if (menu === mine1) menu = null;
+    }
+    // A piece of the map with its things, painted once
+    const VIEWS = [[10, 66], [428, 28]];
+    const mapView = (i, w, h) => GROUNDS[i].street && once(`view${i}/${w}x${h}`, () => {
+      const big = sheet(w * 2, h * 2); const paint = big.getContext('2d'); const [x, y] = VIEWS[i]; paint.drawImage(GROUNDS[i].street, -x, -y);
+      for (const p of [...GROUNDS[i].props].sort((a, b) => a.y - b.y)) if (p.x > x - 60 && p.x < x + w * 2 + 60 && p.y > y && p.y < y + h * 2 + 60) { const picture = propPicture(p); paint.drawImage(picture, p.x - x - picture.ox, p.y - y - Math.round(picture.oy)); }
+      const s = sheet(w, h); s.getContext('2d').drawImage(big, 0, 0, w, h);
+      return s;
+    });
+    function mapBox() {
+      const tall = H > W; const m = menu; const gap = 6;
+      const w = Math.min(W - 16, tall ? 220 : 380); const cw = tall ? w - 16 : Math.floor((w - 16 - gap) / 2); const ch = tall ? Math.min(150, Math.floor((H - 110) / 2)) : Math.min(150, H - 70);
+      const h = 28 + (tall ? ch * 2 + gap : ch) + 30; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2);
+      frameBox(x, y, w, h, '#e8e4ea', 'rgb(12 10 20 / 0.97)'); middle(pen, m.busy ? 'WAIT...' : 'CHOOSE THE MAP', W / 2, y + 9, '#ffcf3f', 2);
+      MAPS.forEach((one, i) => {
+        const cx = x + 8 + (tall ? 0 : i * (cw + gap)); const cy = y + 26 + (tall ? i * (ch + gap) : 0); const open = mapOpen(i); const on = m.on === i;
+        frameBox(cx, cy, cw, ch, on ? one.color : '#353946', '#0a0912');
+        const view = mapView(i, cw - 4, ch - 24);
+        if (view) pen.drawImage(view, cx + 2, cy + 2); else middle(pen, 'PAINTING THE MAP...', cx + cw / 2, cy + Math.round(ch / 2) - 12, '#7c8091');
+        if (!open) {
+          pen.fillStyle = 'rgb(8 7 14 / 0.72)'; pen.fillRect(cx + 2, cy + 2, cw - 4, ch - 24);
+          const by = cy + Math.round((ch - 24) / 2) - 10; padlock(Math.round(cx + cw / 2) - 3, by, '#ffcf3f'); middle(pen, 'LOCKED', cx + cw / 2, by + 14, '#ffcf3f');
+        }
+        middle(pen, one.name, cx + cw / 2, cy + ch - 16, open ? (on ? '#ffffff' : '#a6aab8') : '#c98a1c', 2);
+        if (i === ground1) { pen.fillStyle = '#39ff7a'; pen.fillRect(cx + 7, cy + ch - 13, 5, 5); }
+        menuKeys.push({ sign: `MAP${i}`, x: cx, y: cy, w: cw, h: ch });
+      });
+      const bw = 80; const bx = Math.round((W - bw) / 2); frameBox(bx, y + h - 24, bw, 18, '#353946', 'rgb(20 24 30 / 0.95)'); middle(pen, 'CLOSE', W / 2, y + h - 17, '#ffffff'); menuKeys.push({ sign: 'CLOSE', x: bx, y: y + h - 24, w: bw, h: 18 }, { x, y, w, h });
+    }
     function openMenu() { menu = { kind: 'code', text: '', note: '' }; sound.choose(); }
     function openName(change = false) { menu = { kind: 'name', text: '', note: '', must: !change, change }; }
     function openLadder() {
@@ -2671,6 +2959,7 @@ window.sosaChiraq = (() => {
       const m = menu;
       if (m.until || m.busy) return;
       if (sign === 'CLOSE') { menu = null; sound.choose(); return; }
+      if (m.kind === 'maps') { if (sign.startsWith('MAP')) takeMap(Number(sign[3])); return; }
       if (sign === 'PLAY WITHOUT A NAME') { menu = null; player = null; sound.choose(); return; }
       if (sign === 'CHANGE NAME' || sign === 'ENTER A NAME') {
         // The other player must not lose what is not on the server yet.
@@ -2726,6 +3015,7 @@ window.sosaChiraq = (() => {
         const size = sign.length > 1 ? 1 : 2; middle(pen, sign, x + w / 2, y + Math.round(h / 2) - (size > 1 ? 5 : 2), m.busy ? '#7c8091' : color === '#353946' ? '#ffffff' : color, size);
         menuKeys.push({ sign, x, y, w, h });
       };
+      if (kind === 'maps') { mapBox(); return; }
       if (kind === 'ladder') {
         const w = Math.min(W - 12, 196); const rows = Math.min(10, Math.floor((H - 100) / 12)); const h = 66 + (rows + 1) * 12; const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2);
         frameBox(x, y, w, h, '#ffcf3f', 'rgb(12 10 20 / 0.97)');
@@ -3049,7 +3339,7 @@ window.sosaChiraq = (() => {
       since += dt;
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
-      if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, L opens the ladder, C the commands.' : 'Arrows choose, Space starts, C opens the commands.');
+      if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
       if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
@@ -3118,10 +3408,11 @@ window.sosaChiraq = (() => {
       }
       if (e.repeat) return;
       if (state === 'choose' && menu) {
-        if (menu.kind === 'ladder') { if (e.key === 'Enter' || e.code === 'KeyL') menuKey('CLOSE'); } else if (e.key === 'Enter') menuKey('OK'); else if (e.key === 'Backspace') menuKey('DEL'); else if ({ code: /^[a-z0-9]$/i, name: /^[a-z0-9_-]$/i, pin: /^[0-9]$/ }[menu.kind].test(e.key)) menuKey(e.key.toUpperCase());
+        if (menu.kind === 'maps') { if (go) { if (!menu.busy) { menu.on = (menu.on + (go === 'left' || go === 'up' ? -1 : 1) + MAPS.length) % MAPS.length; sound.choose(); } } else if (e.key === 'Enter' || e.key === ' ') takeMap(menu.on); else if (e.code === 'KeyM') menuKey('CLOSE'); } else if (menu.kind === 'ladder') { if (e.key === 'Enter' || e.code === 'KeyL') menuKey('CLOSE'); } else if (e.key === 'Enter') menuKey('OK'); else if (e.key === 'Backspace') menuKey('DEL'); else if ({ code: /^[a-z0-9]$/i, name: /^[a-z0-9_-]$/i, pin: /^[0-9]$/ }[menu.kind].test(e.key)) menuKey(e.key.toUpperCase());
         return;
       }
       if (state === 'choose' && e.code === 'KeyC') { openMenu(); return; }
+      if (state === 'choose' && e.code === 'KeyM') { openMaps(); return; }
       if (state === 'choose' && ladder && e.code === 'KeyL') { openLadder(); return; }
       if (state === 'choose') { if (gallery() && (go === 'left' || go === 'right')) flip(go === 'left' ? -1 : 1); else if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
@@ -3151,6 +3442,7 @@ window.sosaChiraq = (() => {
         const k = menuKeys.find(on);
         if (!k) { if (!menu.must && !menu.busy) menu = null; } else if (k.sign) menuKey(k.sign);
       } else if (state === 'choose' && on(menuButton())) openMenu();
+      else if (state === 'choose' && on(mapButton())) openMaps();
       else if (state === 'choose' && ladder && on(ladderButton())) openLadder();
       else if (state === 'choose' && gallery()) {
         if (!swipe) { swipe = { id: e.pointerId, from: x / scale, x: x / scale, at: performance.now(), far: 0 }; try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } }
@@ -3222,8 +3514,9 @@ window.sosaChiraq = (() => {
     turnTable();
     (async () => {
       // The street is painted while the terminal is still there.
-      await makeStreet();
+      await makeStreet(wanted);
       if (state === 'over') return;
+      ground1 = wanted; useMap(wanted);
       if (onReady) onReady();
       reset();
       if (!calm && letters.length) await arrive();
@@ -3243,7 +3536,9 @@ window.sosaChiraq = (() => {
       for (let a = 0; a < 24; a++) jobs.push(() => carPicture(a / 24 * TAU));
       Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guests[0])));
       Object.keys(SKILLS).forEach((kind) => jobs.push(() => perkPicture(kind, 0)));
+      for (const g of GROUNDS) if (g.props !== PROPS) g.props.forEach((p) => jobs.unshift(() => propPicture(p)));
       PROPS.forEach((p) => jobs.unshift(() => propPicture(p)));
+      GROUNDS.forEach((_, i) => makeStreet(i, 5));                                  // the other maps in small parts, for the menu
       (function work() {
         if (state === 'over') return;
         const until = performance.now() + 5;
@@ -3256,9 +3551,11 @@ window.sosaChiraq = (() => {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
-      drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, get blocked() { return blocked; }, cellOf,
       bombs: () => bombs, shots: () => shots,
-      info: () => ({ outfit, W, H, scale, inset, camera, pictures: pictures.size }),
+      whole() { const s = sheet(WORLD.w, WORLD.h); const ink = s.getContext("2d"); ink.drawImage(street, 0, 0); for (const q of [...PROPS].sort((a, b) => a.y - b.y)) { const m = propPicture(q); ink.drawImage(m, q.x - m.ox, q.y - Math.round(m.oy)); } return s; },
+      mapButton: () => mapButton(),
+      info: () => ({ map: ground1, outfit, W, H, scale, inset, camera, pictures: pictures.size }),
     };
   };
 })();
