@@ -93,8 +93,9 @@ window.sosaChiraq = (() => {
   const HARDER = { from: 420, every: 120, police: [6, 10], bats: [0.08, 0.25], over: 360 };
   const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
   const bats = (time) => HARDER.bats[0] + (HARDER.bats[1] - HARDER.bats[0]) * Math.min(1, Math.max(0, (time - HARDER.from) / HARDER.over));
-  // Now and then a heavier wave comes, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
-  const SWAT = { every: [180, 240], count: (wave) => 2 + wave, life: 13, speed: 50 };
+  // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, warning: so many seconds before it the truck is heard,
+  // the first wave has count(1) of them, all with batons. They leave the truck one after another.
+  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 2 + wave, life: 13, speed: 50 };
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, police: 2, swat: 4 };
@@ -1362,7 +1363,7 @@ window.sosaChiraq = (() => {
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, fein: FEIN.first, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: between(...SWAT.every) };
+      clock = { snitch: 0.6, fein: FEIN.first, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
       wave = 0; guest = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       marks.drawImage(street, 0, 0);
@@ -1467,12 +1468,22 @@ window.sosaChiraq = (() => {
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
       clock.swat -= dt;
+      if (clock.swat <= SWAT.warning && !clock.warned) {
+        clock.warned = true; siren = SWAT.warning + 2; sound.truck();
+        note = { text: `SWAT truck is parking nearby. ${SWAT.count(wave + 1)} of them get out in a moment.`, until: time + SWAT.warning };
+      }
       if (clock.swat <= 0) {
         wave++;
-        for (let i = 0; i < SWAT.count(wave); i++) enter('swat');
-        clock.swat = between(...SWAT.every);
-        siren = 4; sound.siren(); note = { text: `SWAT wave ${wave}: ${SWAT.count(wave)} of them with vests, helmets and batons.`, until: time + 4 };
-        float('SWAT!', hero.x - 18, hero.y - 48, '#ffffff', 2);
+        clock.team = { left: SWAT.count(wave), at: gate(), next: 0 };
+        clock.swat += SWAT.every; clock.warned = false;
+        shake = Math.max(shake, 4); sound.siren(); note = { text: `SWAT wave ${wave}: ${SWAT.count(wave)} of them with vests, helmets and batons.`, until: time + 4 };
+      }
+      if (clock.team && (clock.team.next -= dt) <= 0) {
+        const team = clock.team; const [x, y] = team.at;
+        // The place by the truck must not be on the screen.
+        if (x > camera.x - 12 && x < camera.x + W + 12 && y > camera.y - 8 && y < camera.y + H + 30) team.at = gate();
+        enter('swat', team.at); team.next = SWAT.apart;
+        if (--team.left <= 0) clock.team = null;
       }
       if (clock.police <= 0) {
         const room = mostPolice(time) - opps.filter((o) => o.kind === 'police').length;
@@ -2225,6 +2236,7 @@ window.sosaChiraq = (() => {
         pen.fillStyle = '#ffcf3f'; pen.fillRect(right - wide(text) - 7, top1 - 2, 1, 9);
         write(pen, text, right - wide(text), top1, color);
       });
+      swatSigns();
       const coming = nextFit();
       if (coming >= 0) {
         const from = coming ? OUTFITS[coming - 1].need || 0 : 0;
@@ -2237,6 +2249,44 @@ window.sosaChiraq = (() => {
       }
       const by = Math.min(5, 1 + Math.floor(combo.count / 5));
       if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
+    }
+
+    // A band across the screen before the SWAT comes, then arrows on the edge show where they are.
+    function swatSigns() {
+      const blink = calm ? 0 : Math.floor(time * 5) % 2;
+      const left = clock.swat;
+      if (clock.warned && left > 0 && left < SWAT.warning - 2.6) {
+        // After a while only a small sign stays, so that the street can be seen.
+        const text = `SWAT IN ${Math.ceil(left)}`; const y = Math.round(H * 0.2); const w = wide(text, 2) + 14;
+        pen.fillStyle = 'rgb(6 6 14 / 0.8)'; pen.fillRect(Math.round((W - w) / 2), y, w, 18);
+        middle(pen, text, W / 2, y + 4, blink ? '#ff4a55' : '#67b6ea', 2);
+      } else if (clock.warned && left > 0) {
+        const size = W > 300 ? 3 : 2; const h = size * 5 + 32; const y = Math.round(H * 0.2);
+        const open1 = clamp((SWAT.warning - left) * 5); const half = Math.round(W / 2 * open1);
+        pen.save(); pen.beginPath(); pen.rect(Math.round(W / 2) - half, y, half * 2, h); pen.clip();
+        pen.fillStyle = 'rgb(6 6 14 / 0.86)'; pen.fillRect(0, y, W, h);
+        const move = calm ? 0 : Math.floor(time * 30) % 12;
+        for (const top of [y, y + h - 5]) {
+          pen.fillStyle = '#ffcf3f'; pen.fillRect(0, top, W, 5);
+          pen.fillStyle = '#0a0912'; for (let x = -12 - move; x < W + 12; x += 12) for (let k = 0; k < 5; k++) pen.fillRect(x + k + (top === y ? 0 : 12), top + k, 6, 1);
+        }
+        middle(pen, 'SWAT INCOMING', W / 2, y + 9, blink ? '#ff4a55' : '#67b6ea', size);
+        middle(pen, `WAVE ${wave + 1}   ${SWAT.count(wave + 1)} MEN   IN ${Math.ceil(left)}`, W / 2, y + h - 14, '#ffffff');
+        pen.restore();
+      }
+      const edge1 = 9; const top = 48 + inset[0];
+      for (const o of opps) {
+        if (o.kind !== 'swat') continue;
+        const x = o.x - camera.x; const y = o.y - 14 - camera.y;
+        if (x > -6 && x < W + 6 && y > -10 && y < H + 10) continue;
+        const cx = W / 2; const cy = H / 2; const dx = x - cx; const dy = y - cy;
+        const k = Math.min((cx - edge1) / Math.max(1, Math.abs(dx)), (dy < 0 ? cy - top : cy - edge1) / Math.max(1, Math.abs(dy)));
+        const [ax, ay, l] = [cx + dx * k, cy + dy * k, Math.hypot(dx, dy)]; const [ux, uy] = [dx / l, dy / l];
+        for (const [grow, color] of [[1.5, '#0a0912'], [0, blink ? '#ffffff' : '#67b6ea']]) {
+          pen.fillStyle = color;
+          for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const f = i * ux + j * uy; const s = Math.abs(j * ux - i * uy); if (f > -3 - grow && f < 5 + grow && s < (5 - f) * 0.62 + grow) pen.fillRect(Math.round(ax) + i, Math.round(ay) + j, 1, 1); }
+        }
+      }
     }
 
     const STICK = 32;
@@ -2524,6 +2574,33 @@ window.sosaChiraq = (() => {
       pick() { crack(2600, 0.05, 0.14, 'bandpass'); crack(3400, 0.05, 0.16, 'bandpass', 0.1); tone('triangle', 520, 780, 0.12, 0.12, 0.05); },
       heal() { [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.16, 0.13, i * 0.07)); },
       siren() { [0, 0.5].forEach((w) => { tone('sawtooth', 620, 1180, 0.25, 0.035, w); tone('sawtooth', 1180, 620, 0.25, 0.035, w + 0.25); }); },
+      // A heavy truck comes, sounds its horn, brakes with a squeal, lets the air out and the doors open. About as long as the warning.
+      truck() {
+        if (!audio || audio.state !== 'running') return;
+        crack(1000, 0.01, 0.001);                        // makes the noise when there is none yet
+        const now = audio.currentTime + 0.02; const all = audio.createGain(); all.connect(mixer); all.gain.value = 1;
+        const part = (from, points, cut, kind, make) => {
+          const gain = audio.createGain(); const filter = audio.createBiquadFilter(); filter.type = kind; filter.frequency.value = cut; if (kind === 'bandpass') filter.Q.value = 4;
+          gain.gain.setValueAtTime(0.0001, now + from);
+          for (const [at, level] of points) gain.gain.linearRampToValueAtTime(Math.max(0.0001, level), now + from + at);
+          const end = now + from + points[points.length - 1][0];
+          const node = make(now + from, end); node.connect(filter); filter.connect(gain); gain.connect(all);
+          node.start(now + from); node.stop(end + 0.05); node.onended = () => gain.disconnect();
+        };
+        const wave1 = (type, notes) => (from) => { const o = audio.createOscillator(); o.type = type; notes.forEach(([at, f], i) => (i ? o.frequency.linearRampToValueAtTime(f, from + at) : o.frequency.setValueAtTime(f, from))); return o; };
+        const noise1 = () => { const s = audio.createBufferSource(); s.buffer = hiss; s.loop = true; return s; };
+        // The motor goes up, changes down and stays running
+        for (const [type, k, level] of [['sawtooth', 1, 0.5], ['square', 1.51, 0.22], ['sawtooth', 2.02, 0.2]]) part(0, [[1.6, level], [2.6, level * 0.9], [3.2, level * 0.5], [4.9, level * 0.4], [5.6, 0]], 420, 'lowpass', wave1(type, [[0, 34 * k], [1.2, 62 * k], [1.4, 44 * k], [2.3, 58 * k], [3.3, 30 * k], [5.6, 28 * k]]));
+        part(0, [[1.8, 0.55], [2.8, 0.4], [3.4, 0.12], [5.2, 0]], 190, 'lowpass', noise1);
+        // Horn, two times
+        for (const [at, length] of [[0.5, 0.28], [0.95, 0.75]]) for (const f of [185, 233, 311]) part(at, [[0.04, 0.17], [length, 0.15], [length + 0.12, 0]], 1300, 'lowpass', wave1('sawtooth', [[0, f * 0.97], [0.08, f]]));
+        // Brakes, air, doors
+        part(2.5, [[0.15, 0.09], [0.7, 0.07], [0.95, 0]], 5000, 'lowpass', wave1('triangle', [[0, 2100], [0.9, 1650]]));
+        part(2.5, [[0.2, 0.2], [0.8, 0]], 2400, 'bandpass', noise1);
+        part(3.45, [[0.03, 0.4], [0.2, 0.22], [0.65, 0]], 3200, 'highpass', noise1);
+        for (const at of [4.25, 4.55]) { part(at, [[0.01, 0.8], [0.16, 0]], 420, 'lowpass', noise1); part(at, [[0.01, 0.35], [0.14, 0]], 1700, 'bandpass', noise1); part(at, [[0.01, 0.5], [0.18, 0]], 300, 'lowpass', wave1('sine', [[0, 120], [0.18, 48]])); }
+        setTimeout(() => all.disconnect(), 6500);
+      },
       no() { tone('square', 150, 110, 0.12, 0.06); },
       choose() { tone('square', 330, 440, 0.06, 0.05); },
       go() { crack(2600, 0.05, 0.2, 'bandpass'); crack(3600, 0.06, 0.24, 'bandpass', 0.12); },
