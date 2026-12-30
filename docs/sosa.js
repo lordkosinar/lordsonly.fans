@@ -95,7 +95,7 @@ window.sosaChiraq = (() => {
   const bats = (time) => HARDER.bats[0] + (HARDER.bats[1] - HARDER.bats[0]) * Math.min(1, Math.max(0, (time - HARDER.from) / HARDER.over));
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, warning: so many seconds before it the truck is heard,
   // the first wave has count(1) of them, all with batons. They leave the truck one after another.
-  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 2 + wave, life: 13, speed: 50 };
+  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 1 + wave, life: 13, speed: 50 };
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, police: 2, swat: 4 };
@@ -1476,7 +1476,7 @@ window.sosaChiraq = (() => {
         wave++;
         clock.team = { left: SWAT.count(wave), at: gate(), next: 0 };
         clock.swat += SWAT.every; clock.warned = false;
-        shake = Math.max(shake, 4); sound.siren(); note = { text: `SWAT wave ${wave}: ${SWAT.count(wave)} of them with vests, helmets and batons.`, until: time + 4 };
+        shake = Math.max(shake, 4); sound.siren(); note = { text: `SWAT: ${SWAT.count(wave)} of them with vests, helmets and batons.`, until: time + 4 };
       }
       if (clock.team && (clock.team.next -= dt) <= 0) {
         const team = clock.team; const [x, y] = team.at;
@@ -2236,7 +2236,7 @@ window.sosaChiraq = (() => {
         pen.fillStyle = '#ffcf3f'; pen.fillRect(right - wide(text) - 7, top1 - 2, 1, 9);
         write(pen, text, right - wide(text), top1, color);
       });
-      swatSigns();
+      swatSign();
       const coming = nextFit();
       if (coming >= 0) {
         const from = coming ? OUTFITS[coming - 1].need || 0 : 0;
@@ -2251,8 +2251,8 @@ window.sosaChiraq = (() => {
       if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
     }
 
-    // A band across the screen before the SWAT comes, then arrows on the edge show where they are.
-    function swatSigns() {
+    // A band across the screen before the SWAT comes
+    function swatSign() {
       const blink = calm ? 0 : Math.floor(time * 5) % 2;
       const left = clock.swat;
       if (clock.warned && left > 0 && left < SWAT.warning - 2.6) {
@@ -2271,21 +2271,8 @@ window.sosaChiraq = (() => {
           pen.fillStyle = '#0a0912'; for (let x = -12 - move; x < W + 12; x += 12) for (let k = 0; k < 5; k++) pen.fillRect(x + k + (top === y ? 0 : 12), top + k, 6, 1);
         }
         middle(pen, 'SWAT INCOMING', W / 2, y + 9, blink ? '#ff4a55' : '#67b6ea', size);
-        middle(pen, `WAVE ${wave + 1}   ${SWAT.count(wave + 1)} MEN   IN ${Math.ceil(left)}`, W / 2, y + h - 14, '#ffffff');
+        middle(pen, `${SWAT.count(wave + 1)} MEN   IN ${Math.ceil(left)}`, W / 2, y + h - 14, '#ffffff');
         pen.restore();
-      }
-      const edge1 = 9; const top = 48 + inset[0];
-      for (const o of opps) {
-        if (o.kind !== 'swat') continue;
-        const x = o.x - camera.x; const y = o.y - 14 - camera.y;
-        if (x > -6 && x < W + 6 && y > -10 && y < H + 10) continue;
-        const cx = W / 2; const cy = H / 2; const dx = x - cx; const dy = y - cy;
-        const k = Math.min((cx - edge1) / Math.max(1, Math.abs(dx)), (dy < 0 ? cy - top : cy - edge1) / Math.max(1, Math.abs(dy)));
-        const [ax, ay, l] = [cx + dx * k, cy + dy * k, Math.hypot(dx, dy)]; const [ux, uy] = [dx / l, dy / l];
-        for (const [grow, color] of [[1.5, '#0a0912'], [0, blink ? '#ffffff' : '#67b6ea']]) {
-          pen.fillStyle = color;
-          for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const f = i * ux + j * uy; const s = Math.abs(j * ux - i * uy); if (f > -3 - grow && f < 5 + grow && s < (5 - f) * 0.62 + grow) pen.fillRect(Math.round(ax) + i, Math.round(ay) + j, 1, 1); }
-        }
       }
     }
 
