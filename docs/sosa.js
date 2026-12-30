@@ -90,7 +90,7 @@ window.sosaChiraq = (() => {
   const MOST = [[0, 8], [45, 11], [60, 17], [120, 22], [180, 24], [240, 25], [420, 28]];      // so many at once, new ones come when some are gone
   const most = (time) => graph(MOST, time);
   // Every minute has a wave and then a rest, in which the snitches come so many times slower.
-  const WAVE = { every: 60, rest: 8, slower: 2 };
+  const WAVE = { every: 60, rest: 6, slower: 2 };
   const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
   // A good player must not be alone on the street: with fewer Opps than this the snitches come quickly, one every `wait` seconds. In a rest it is only a part of them.
   const LEAST = { counts: [[0, 3], [30, 5], [45, 7], [60, 15], [120, 20], [300, 21], [420, 22]], wait: [[0, 0.9], [60, 0.25], [120, 0.18]], rest: 0.6 };
