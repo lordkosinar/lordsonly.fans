@@ -136,11 +136,11 @@ window.sosaChiraq = (() => {
     glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS. SWAT STILL COMES', share: 3, seconds: 60, color: '#4a90ff' },
+    feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '15 SECONDS. +30% DAMAGE TO THE POLICE AND SWAT', share: 4, seconds: 15, more: 0.3, color: '#f0a03a' },
   };
 
   /*
     Every SKILL_EVERY levels the player chooses one of SKILL_CARDS different skills instead of a perk. Skills stay until the end of the round, or until they are used up.
-    share: how often it is offered compared with the others, which have 1.
     many: can be taken again and again, next: what every other one adds, most: with this much together it is not offered any more. The others are offered only while the player does not have them.
   */
   const SKILL_EVERY = 5; const SKILL_CARDS = 3;
@@ -153,7 +153,6 @@ window.sosaChiraq = (() => {
     geeked: { name: 'GEEKED OUT', tag: 'GEEKED', text: 'DRUGS LAST 30% LONGER, A XANNY BAR HEALS 75', more: 1.3, color: '#3df0e0' },
     strapped: { name: 'STRAPPED', tag: 'STRAPPED', text: '30% MORE AMMO IN EVERY WEAPON', again: '+10% MORE AMMO IN EVERY WEAPON', many: true, more: 0.3, next: 0.1, most: 0.5, color: '#ffcf3f' },
     hitman: { name: 'HITMAN', tag: 'HITMAN', text: 'GLOCK, TEC-9 AND DRACO: ONE IN EACH HAND', color: '#ff4a55' },
-    feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '+30% DAMAGE TO THE POLICE AND SWAT', more: 0.3, share: 0.25, color: '#4a90ff' },
   };
 
   /*
@@ -2033,7 +2032,7 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2073,7 +2072,7 @@ window.sosaChiraq = (() => {
     /* ----- Rules ----- */
 
     const has = (skill) => hero.skills[skill] || 0;
-    const stacked = (skill) => (has(skill) ? SKILLS[skill].more + (has(skill) - 1) * (SKILLS[skill].next || 0) : 0);
+    const stacked = (skill) => (has(skill) ? SKILLS[skill].more + (has(skill) - 1) * SKILLS[skill].next : 0);
     const offered = (skill) => !has(skill) || (SKILLS[skill].many && stacked(skill) + SKILLS[skill].next <= (SKILLS[skill].most || Infinity) + 1e-9);
     const drugLeft = (kind) => ({ pill: hero.fast, lean: slow, joint: hero.safe, xanny: hero.xanny })[kind];
     function setDrugs(change) {
@@ -2350,7 +2349,7 @@ window.sosaChiraq = (() => {
 
     function hurt(opp, damage, vx, vy, { clean = false, by = 'hero', fire: burnt = false } = {}) {
       // The Opps have few lives, so a few % more would change nothing for a Glock. A hit counts double with that chance instead, on average it is the same.
-      if (by === 'hero') { const more = stacked('baller') + (opp.kind === 'police' || opp.kind === 'swat' ? stacked('feds') : 0); damage *= 1 + Math.floor(more) + (Math.random() < more % 1 ? 1 : 0); }
+      if (by === 'hero') { const more = stacked('baller') + (hero.feds > 0 && (opp.kind === 'police' || opp.kind === 'swat') ? PERKS.feds.more : 0); damage *= 1 + Math.floor(more) + (Math.random() < more % 1 ? 1 : 0); }
       if (by === 'hero' && hero.vampire > 0 && opp.life > 0) {
         hero.health = Math.min(hero.full, hero.health + Math.min(damage, opp.life) * PERKS.vampire.heals);
         bits.push({ x: hero.x + between(-7, 7), y: hero.y, z: between(6, 26), vx: 0, vy: 0, vz: 34, age: 0, life: 0.5, color: '#ff4a55' });
@@ -2517,11 +2516,11 @@ window.sosaChiraq = (() => {
     function levelUp() {
       exp -= nextLevel(level); level++;
       const skills = level % SKILL_EVERY === 0;
-      const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, SKILLS[kind].share || 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
+      const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
       if (!skills) {
         if (power().audi) pool.audi = power().audi.share;
         // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
-        if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire']) delete pool[kind];
+        if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire', 'feds']) delete pool[kind];
         if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
         if (hero.armor > 0) delete pool.armor;
       }
@@ -2559,6 +2558,7 @@ window.sosaChiraq = (() => {
       if (kind === 'armor') hero.armor = perk.takes;
       if (kind === 'boom') hero.boom = perk.seconds;
       if (kind === 'vampire') hero.vampire = perk.seconds;
+      if (kind === 'feds') hero.feds = perk.seconds;
       if (kind === 'minigun') { hero.mini = perk.seconds; hero.wait = 0.2; }
       if (kind === 'aezakmi') clock.quiet = perk.seconds;
       if (kind === 'audi') { hero.car = audiSeconds(); hero.speed = 0; }
@@ -2662,7 +2662,7 @@ window.sosaChiraq = (() => {
         if (hero.safe > 0 && Math.random() < dt * 14) bits.push({ x: hero.x + between(-9, 9), y: hero.y, z: between(8, 30), vx: 0, vy: 0, vz: 30, age: 0, life: 0.6, color: any(['#6cab62', '#9db257', '#a6aab8']) });
         if (hero.car <= 0) {
           // The time of the weapons stands still in the car.
-          hero.ammoLeft -= dt; hero.boom -= dt; hero.vampire -= dt; hero.mini -= dt;
+          hero.ammoLeft -= dt; hero.boom -= dt; hero.vampire -= dt; hero.feds -= dt; hero.mini -= dt;
           if (aiming()) hero.angle = Math.atan2(sight.dy, sight.dx);
           // The only throwable flies when the finger lets go, so there is time to aim.
           const holds = aiming() && !WEAPONS[gun()].throws;
@@ -3024,7 +3024,7 @@ window.sosaChiraq = (() => {
       if (hero.armor > 0) { pen.fillStyle = '#0a0912'; pen.fillRect(x + 28, y + 8, length + 2, 4); pen.fillStyle = '#67b6ea'; pen.fillRect(x + 29, y + 9, Math.ceil(length * hero.armor / PERKS.armor.takes), 2); }
       // What works right now and for how long
       const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, kind === 'audi' ? audiSeconds() : p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
-      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet)]
+      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet)]
         .filter(([, left]) => left > 0).forEach(([name, left, all, color], i) => {
           const at = y + 39 + i * 10;
           pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, at - 2, 66, 9);
