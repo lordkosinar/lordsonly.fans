@@ -45,7 +45,8 @@ window.sosaChiraq = (() => {
   // Spawn rates. fromOpp: chance of each thing after a kill, the rest is nothing. street: shares of what lies around.
   const RATES = {
     fromOpp: { potion: 0.045, uzi: 0.035, dual: 0.035, shotgun: 0.03, ak: 0.02, tec9: 0.015, deagle: 0.015, grenade: 0.02, spas: 0.015, pill: 0.015, xanny: 0.01, lean: 0.008, joint: 0.007, bling: 0.01, nuke: 0.0015, brick: 0.001 },
-    special: { swat: { brick: 0.08 }, fein: { pill: 0.05, xanny: 0.04, lean: 0.03, joint: 0.03 } },      // instead of the rates above, only from this kind of Opp
+    special: { swat: { brick: 0.08 } },                           // instead of the rates above, only from this kind of Opp
+    only: { fein: { pill: 0.05, xanny: 0.04, lean: 0.03, joint: 0.03 } },      // nothing else falls from this kind of Opp
     street: { potion: 18.5, uzi: 18, dual: 18, shotgun: 12, spas: 5, ak: 12.5, tec9: 5, deagle: 5, bling: 5, nuke: 1 },
     drugs: { pill: 33.5, xanny: 20, lean: 22.5, joint: 22.5, brick: 1.5 }, drugsEvery: [18, 28],      // drugs fall only from the Snitches, on the street they lie with the skill of the dealer
     lowHealth: 0.05,               // added to the potion under 40 health
@@ -1414,8 +1415,9 @@ window.sosaChiraq = (() => {
       return null;
     }
     function drop(opp) {
-      const rates = { ...RATES.fromOpp };
-      if (hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
+      const only = RATES.only[opp.kind];
+      const rates = { ...(only || RATES.fromOpp) };
+      if (!only && hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
       if (opp.kind === 'police' || opp.kind === 'swat') for (const drug of DRUGS) delete rates[drug];
       Object.assign(rates, RATES.special[opp.kind]);
       const kind = chosen(rates, 1);
