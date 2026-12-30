@@ -140,6 +140,7 @@ window.sosaChiraq = (() => {
 
   /*
     Every SKILL_EVERY levels the player chooses one of SKILL_CARDS different skills instead of a perk. Skills stay until the end of the round, or until they are used up.
+    share: how often it is offered compared with the others, which have 1.
     many: can be taken again and again, next: what every other one adds, most: with this much together it is not offered any more. The others are offered only while the player does not have them.
   */
   const SKILL_EVERY = 5; const SKILL_CARDS = 3;
@@ -152,6 +153,7 @@ window.sosaChiraq = (() => {
     geeked: { name: 'GEEKED OUT', tag: 'GEEKED', text: 'DRUGS LAST 30% LONGER, A XANNY BAR HEALS 75', more: 1.3, color: '#3df0e0' },
     strapped: { name: 'STRAPPED', tag: 'STRAPPED', text: '30% MORE AMMO IN EVERY WEAPON', again: '+10% MORE AMMO IN EVERY WEAPON', many: true, more: 0.3, next: 0.1, most: 0.5, color: '#ffcf3f' },
     hitman: { name: 'HITMAN', tag: 'HITMAN', text: 'GLOCK, TEC-9 AND DRACO: ONE IN EACH HAND', color: '#ff4a55' },
+    feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '+30% DAMAGE TO THE POLICE AND SWAT', more: 0.3, share: 0.25, color: '#4a90ff' },
   };
 
   /*
@@ -1317,6 +1319,20 @@ window.sosaChiraq = (() => {
         for (let y = -20; y <= 20; y++) for (let x = -20; x <= 20; x++) { const d = Math.hypot(x, y); if ((d > 10.4 && d < 12.4) || (d > 7 && d < 16 && (Math.abs(x) < 1 || Math.abs(y) < 1)) || d < 1.5) { ink.fillStyle = '#ff4a55'; ink.fillRect(36 + x, 21 + y, 1, 1); } }
         return both;
       }
+      if (kind === 'feds') {
+        // A police badge full of bullet holes
+        const holes = [[-4.4, 5.6], [4.2, -4]];
+        return card([box([0, 0, 10], [1.2, 9, 10], C.gold, (q, n) => {
+          const y = q[1]; const z = q[2]; const side = z > 6 ? 7.6 - (z - 6) * 0.5 + Math.abs(Math.sin(y * 0.42)) : z > -1 ? 7.6 : 7.6 * Math.sqrt(Math.max(0, 1 - ((z + 1) / 9) ** 2));
+          if (Math.abs(y) > side || z > 8.4 + Math.cos(y * 0.8) * 0.9) return null;
+          if (n[0] < 0.5) return flat(C.gold, -0.3);
+          for (const [a, b] of holes) { const d = Math.hypot(y - a, z - b); if (d < 1.25) return flat(C.black, -0.2); if (d < 2) return flat(C.steel, 0.75); const at1 = Math.atan2(z - b, y - a); if (d < 3.6 && Math.abs(Math.sin(at1 * 2.5 + a)) < 0.16) return flat(C.wood, -0.3); }
+          if (Math.abs(y) > side - 1) return flat(C.gold, -0.25);
+          const far = Math.hypot(y, z - 0.6); const star = Math.atan2(y, z - 0.6); const ray = Math.abs((((star / TAU * 5) % 1) + 1.5) % 1 - 0.5) * 2;
+          if (far < 2.4 + ray * 3.2) return flat(C.navy, 0.35);
+          return flat(C.gold, 0.1 + z * 0.02);
+        })], { yaw: Math.PI / 2 - 0.12, scale: 2.1, oy: 46 });
+      }
       if (kind === 'geeked') {
         // Two wide open eyes
         return card([-1, 1].map((k) => ball([0, k * 5.4, 9], [4.6, 4.9, 5.6], C.white, (q) => {
@@ -2057,7 +2073,7 @@ window.sosaChiraq = (() => {
     /* ----- Rules ----- */
 
     const has = (skill) => hero.skills[skill] || 0;
-    const stacked = (skill) => (has(skill) ? SKILLS[skill].more + (has(skill) - 1) * SKILLS[skill].next : 0);
+    const stacked = (skill) => (has(skill) ? SKILLS[skill].more + (has(skill) - 1) * (SKILLS[skill].next || 0) : 0);
     const offered = (skill) => !has(skill) || (SKILLS[skill].many && stacked(skill) + SKILLS[skill].next <= (SKILLS[skill].most || Infinity) + 1e-9);
     const drugLeft = (kind) => ({ pill: hero.fast, lean: slow, joint: hero.safe, xanny: hero.xanny })[kind];
     function setDrugs(change) {
@@ -2334,7 +2350,7 @@ window.sosaChiraq = (() => {
 
     function hurt(opp, damage, vx, vy, { clean = false, by = 'hero', fire: burnt = false } = {}) {
       // The Opps have few lives, so a few % more would change nothing for a Glock. A hit counts double with that chance instead, on average it is the same.
-      if (by === 'hero') { const more = stacked('baller'); damage *= 1 + Math.floor(more) + (Math.random() < more % 1 ? 1 : 0); }
+      if (by === 'hero') { const more = stacked('baller') + (opp.kind === 'police' || opp.kind === 'swat' ? stacked('feds') : 0); damage *= 1 + Math.floor(more) + (Math.random() < more % 1 ? 1 : 0); }
       if (by === 'hero' && hero.vampire > 0 && opp.life > 0) {
         hero.health = Math.min(hero.full, hero.health + Math.min(damage, opp.life) * PERKS.vampire.heals);
         bits.push({ x: hero.x + between(-7, 7), y: hero.y, z: between(6, 26), vx: 0, vy: 0, vz: 34, age: 0, life: 0.5, color: '#ff4a55' });
@@ -2501,7 +2517,7 @@ window.sosaChiraq = (() => {
     function levelUp() {
       exp -= nextLevel(level); level++;
       const skills = level % SKILL_EVERY === 0;
-      const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
+      const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, SKILLS[kind].share || 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
       if (!skills) {
         if (power().audi) pool.audi = power().audi.share;
         // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
