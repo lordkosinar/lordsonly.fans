@@ -87,13 +87,13 @@ window.sosaChiraq = (() => {
   // Lives of the snitches and the feins: which part of the new ones has at least 2, 3 and 4 of them
   const LIVES = [[[0, 0.5], [60, 0.6], [180, 0.9], [240, 1]], [[120, 0], [180, 0.3], [240, 0.5], [300, 0.65], [420, 0.8], [600, 0.9]], [[180, 0], [240, 0.12], [300, 0.22], [420, 0.35], [600, 0.5]]];
   const lives = (time, luck) => 1 + LIVES.filter((points) => luck < graph(points, time)).length;
-  const MOST = [[0, 8], [45, 11], [60, 17], [120, 22], [180, 24], [240, 25], [420, 28]];      // so many at once, new ones come when some are gone
+  const MOST = [[0, 8], [60, 15], [120, 20], [180, 22], [240, 24], [420, 28]];      // so many at once, new ones come when some are gone
   const most = (time) => graph(MOST, time);
   // Every minute has a wave and then a rest, in which the snitches come so many times slower.
   const WAVE = { every: 60, rest: 6, slower: 2 };
   const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
   // A good player must not be alone on the street: with fewer Opps than this the snitches come quickly, one every `wait` seconds. In a rest it is only a part of them.
-  const LEAST = { counts: [[0, 3], [30, 5], [45, 7], [60, 15], [120, 20], [300, 21], [420, 22]], wait: [[0, 0.9], [60, 0.25], [120, 0.18]], rest: 0.6 };
+  const LEAST = { counts: [[0, 3], [30, 5], [60, 7], [120, 12], [180, 15], [300, 18], [420, 20]], wait: [[0, 0.9], [60, 0.7], [120, 0.3]], rest: 0.6 };
   const least = (time) => Math.floor(graph(LEAST.counts, time) * (resting(time) ? LEAST.rest : 1));
   const snitchWait = (time) => graph([[0, 1.75], [60, 1.4], [150, 0.55]], time);  // seconds between two of them
   const squad = (time) => (time < 120 ? 1 : time < 240 ? 2 : time < 420 ? 3 : 4);                  // police in one arrival
