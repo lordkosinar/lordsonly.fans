@@ -50,7 +50,7 @@ window.sosaChiraq = (() => {
     drugs: { pill: 33.5, xanny: 20, lean: 22.5, joint: 22.5, brick: 1.5 }, drugsEvery: [18, 28],      // drugs fall only from the Snitches, on the street they lie with the skill of the dealer
     lowHealth: 0.05,               // added to the potion under 40 health
     streetEvery: [22, 32], grenadeEvery: [30, 45],
-    armed: { police: [0.15, 60], snitch: [0.08, 45] },            // share with a baton or a bat, from which second
+    armed: { police: [0.15, 60], snitch: [0.08, 45] },            // share with a baton or a bat, from which second, later more bats by HARDER
   };
   const ARMED = 1.5;               // a baton or a bat hurts so much more than a fist
   const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 4, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
@@ -67,13 +67,20 @@ window.sosaChiraq = (() => {
   */
   const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
   // How the Opps come, by seconds of the round
-  const most = (time) => Math.min(28, 7 + time * 0.24, 22 + time * 0.02);          // so many at once, new ones come when some are gone
+  const MOST = [8, 12, 16, 19, 22, 24, 26, 28];                                    // so many at once in every minute, new ones come when some are gone
+  const most = (time) => { const m = Math.min(MOST.length - 1, time / 60); const i = Math.floor(m); return MOST[i] + ((MOST[i + 1] || MOST[i]) - MOST[i]) * (m - i); };
+  // Every minute has a wave and then a rest, in which the snitches come so many times slower.
+  const WAVE = { every: 60, rest: 15, slower: 5 };
+  const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
   const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.0075);               // seconds between two of them
   const squad = (time) => Math.min(3, 1 + Math.floor(time / 65));                  // police in one arrival
   const policeWait = (time) => Math.max(12, 21 - time * 0.04);
   const FEIN = { speed: [50, 60], first: 15, every: 4 };                           // speed at the start and after 4 minutes, first: second of the first one
   const feinWait = (level) => Math.max(4, 14 * 0.8 ** Math.floor(level / FEIN.every));      // seconds between two of them, shorter every so many levels
-  const MOST_POLICE = 6;                                                           // of those at once
+  // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes and more bats.
+  const HARDER = { from: 420, every: 120, police: [6, 10], bats: [0.08, 0.25], over: 360 };
+  const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
+  const bats = (time) => HARDER.bats[0] + (HARDER.bats[1] - HARDER.bats[0]) * Math.min(1, Math.max(0, (time - HARDER.from) / HARDER.over));
   // Now and then a heavier wave comes, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
   const SWAT = { every: [180, 240], count: (wave) => 2 + wave, life: 13, speed: 50 };
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
@@ -1352,7 +1359,7 @@ window.sosaChiraq = (() => {
       opps.push({
         kind, who: Math.floor(Math.random() * { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS }[kind].length), x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
         speed: swat ? SWAT.speed + between(-3, 3) : police ? mix(70, 80, hard) + between(-3, 3) : kind === 'fein' ? mix(...FEIN.speed, hard) + between(-3, 3) : mix(27, 42, hard) + between(-5, 7),
-        armed: time >= from && Math.random() < share, life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
+        armed: time >= from && Math.random() < (kind === 'snitch' ? bats(time) : share), life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
     }
 
@@ -1360,10 +1367,13 @@ window.sosaChiraq = (() => {
       // A fein who does not fit in waits for the next free place, before the snitches.
       clock.fein -= dt;
       if (clock.fein <= 0 && opps.length < most(time)) { enter('fein'); clock.fein = feinWait(level) * between(0.7, 1.3); }
+      const rest = resting(time);
+      if (clock.rest && !rest) clock.snitch = Math.min(clock.snitch, 0.3);         // the next wave starts right away
+      clock.rest = rest;
       clock.snitch -= dt;
       if (clock.snitch <= 0) {
         if (opps.length < most(time)) enter('snitch');
-        clock.snitch = snitchWait(time) * between(0.7, 1.3);
+        clock.snitch = snitchWait(time) * between(0.7, 1.3) * (rest ? WAVE.slower : 1);
       }
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
@@ -1376,7 +1386,7 @@ window.sosaChiraq = (() => {
         float('SWAT!', hero.x - 18, hero.y - 48, '#ffffff', 2);
       }
       if (clock.police <= 0) {
-        const room = MOST_POLICE - opps.filter((o) => o.kind === 'police').length;
+        const room = mostPolice(time) - opps.filter((o) => o.kind === 'police').length;
         for (let i = 0; i < Math.min(room, squad(time)); i++) enter('police');
         if (room > 0) { siren = 2.6; float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2); sound.siren(); }
         clock.police = policeWait(time) * between(0.85, 1.2);
