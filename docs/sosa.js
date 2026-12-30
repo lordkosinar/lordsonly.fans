@@ -137,15 +137,15 @@ window.sosaChiraq = (() => {
   };
 
   /*
-    What every fit is good for, by its id. takes: part of the damage that hurts, perk and skill: the player starts with it, ammo: more bullets in every weapon,
+    What every fit is good for, by its id. perk and skill: the player starts with it, ammo: more bullets in every weapon,
     audi: its own seconds and share, gang: so many fits come with Glo Gang, exp: times more experience.
   */
   const FITS = {
-    puffer: { text: '10% LESS DAMAGE TAKEN', takes: 0.9 },
+    puffer: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
     denim: { text: 'STARTS WITH THE PERK MORE LIFE', perk: 'health' },
     polo: { text: '+10 AMMO IN EVERY WEAPON', ammo: 10 },
     white: { text: 'AUDI LASTS 15 SECONDS AND COMES 2X AS OFTEN', audi: { seconds: 15, share: 10 } },
-    black: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
+    black: { text: 'STARTS WITH THE SKILL DARKER', skill: 'darker' },
     slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
     aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
     pattern: { text: '25% MORE XP FROM EVERY OPP', exp: 1.25 },
@@ -1925,7 +1925,7 @@ window.sosaChiraq = (() => {
       }
       if (hero.car > 0 || hero.leap > 0) return;
       if (hero.safe > 0) { burst(hero.x, hero.y, 18, 4, ['#6cab62', '#c2c6d2'], 40); return; }
-      let damage = HITS[opp.kind] * (opp.armed ? ARMED : 1) * (power().takes || 1) * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
+      let damage = HITS[opp.kind] * (opp.armed ? ARMED : 1) * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
       const held1 = Math.min(hero.armor, damage);
       hero.armor -= held1; damage -= held1;
       if (held1 > 0) burst(hero.x, hero.y, 16, 4, ['#67b6ea', '#ffffff'], 45);
