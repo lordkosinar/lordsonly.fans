@@ -28,8 +28,9 @@ window.sosaChiraq = (() => {
     tec9: { name: 'TEC-9', wait: 0.085, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 70, kick: 1 },
     // Only with the skill Hitman: two of them, so twice as many shots from twice as much ammo
     // Only for the fits that have it in their drops. A bit weaker than the TEC-9, but no other one shoots so fast.
-    vector: { name: 'VECTOR', wait: 0.05, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 90, kick: 1, walk: 1.1 },
-    vectors: { name: 'DUAL VECTOR', wait: 0.025, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 180, kick: 1, walk: 1.1 },
+    // push: so much of the usual push of a bullet, two of them push together like one. run: he walks so many times faster while he shoots
+    vector: { name: 'VECTOR', wait: 0.05, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 90, kick: 1, push: 0.2, run: 1.05 },
+    vectors: { name: 'DUAL VECTOR', wait: 0.025, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 180, kick: 1, push: 0.1, run: 1.05 },
     tec9s: { name: 'DUAL TEC-9', wait: 0.0425, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 140, kick: 1 },
     dracos: { name: 'DUAL DRACO', wait: 0.075, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 60, kick: 2, walk: 1.05 },
     // through: how many Opps one bullet goes through, behind: share of the damage for the next one behind the first
@@ -63,7 +64,7 @@ window.sosaChiraq = (() => {
     streetEvery: [22, 32], grenadeEvery: [30, 45],
     armed: { police: [0.15, 60], snitch: [0.08, 45] },            // share with a baton or a bat, from which second, later more bats by HARDER
   };
-  const ARMED = 1.5;               // a baton or a bat hurts so much more than a fist
+  const ARMED = 2;                 // a baton or a bat hurts so much more than a fist
   const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 4, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
   // All the drugs at once: the player explodes, is healthy again and sober. after: seconds of the sparks behind it
   const GEEKED_OUT = { name: 'FULLY GEEKED OUT', needs: 4, reach: 200, damage: 40, after: 1.4, colors: ['#8ff3ff', '#3df0e0', '#ffffff', '#ffe95a'] };
@@ -86,13 +87,13 @@ window.sosaChiraq = (() => {
   // Lives of the snitches and the feins: which part of the new ones has at least 2, 3 and 4 of them
   const LIVES = [[[0, 0.5], [60, 0.6], [180, 0.9], [240, 1]], [[120, 0], [180, 0.3], [240, 0.5], [300, 0.65], [420, 0.8], [600, 0.9]], [[180, 0], [240, 0.12], [300, 0.22], [420, 0.35], [600, 0.5]]];
   const lives = (time, luck) => 1 + LIVES.filter((points) => luck < graph(points, time)).length;
-  const MOST = [[0, 8], [60, 11], [120, 18], [180, 22], [240, 24], [420, 28]];      // so many at once, new ones come when some are gone
+  const MOST = [[0, 8], [45, 11], [60, 17], [120, 22], [180, 24], [240, 25], [420, 28]];      // so many at once, new ones come when some are gone
   const most = (time) => graph(MOST, time);
   // Every minute has a wave and then a rest, in which the snitches come so many times slower.
   const WAVE = { every: 60, rest: 8, slower: 2 };
   const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
   // A good player must not be alone on the street: with fewer Opps than this the snitches come quickly, one every `wait` seconds. In a rest it is only a part of them.
-  const LEAST = { counts: [[0, 3], [30, 5], [60, 7], [120, 12], [180, 15], [300, 18], [420, 20]], wait: [[0, 0.9], [60, 0.7], [120, 0.3]], rest: 0.6 };
+  const LEAST = { counts: [[0, 3], [30, 5], [45, 7], [60, 15], [120, 20], [300, 21], [420, 22]], wait: [[0, 0.9], [60, 0.25], [120, 0.18]], rest: 0.6 };
   const least = (time) => Math.floor(graph(LEAST.counts, time) * (resting(time) ? LEAST.rest : 1));
   const snitchWait = (time) => graph([[0, 1.75], [60, 1.4], [150, 0.55]], time);  // seconds between two of them
   const squad = (time) => (time < 120 ? 1 : time < 240 ? 2 : time < 420 ? 3 : 4);                  // police in one arrival
@@ -1602,7 +1603,7 @@ window.sosaChiraq = (() => {
     const seconds = (kind) => EXTRAS[kind].seconds * (has('geeked') && EXTRAS[kind].drug && !EXTRAS[kind].steady ? SKILLS.geeked.more : 1);
     const inHand = (kind) => (has('hitman') && PAIR[kind]) || kind;       // with the skill Hitman two of them
     const full = (kind) => (kind === 'grenade' ? 1 : Math.round((WEAPONS[inHand(kind)].ammo + (power().ammo || 0)) * (1 + stacked('strapped'))));
-    const walking = () => PLAYER_SPEED * (1 + stacked('force')) * (WEAPONS[gun()].walk || 1);
+    const walking = () => PLAYER_SPEED * (1 + stacked('force')) * (WEAPONS[gun()].walk || 1) * (hero.look > 0.2 ? WEAPONS[gun()].run || 1 : 1);      // look: 0.3 right after a shot
     const gun = () => (hero.mini > 0 ? 'minigun' : inHand(hero.weapon));
 
     const float = (text, x, y, color, size = 1) => { floats.push({ text, x, y, color, size, age: 0 }); if (floats.length > 24) floats.shift(); };
@@ -1856,7 +1857,7 @@ window.sosaChiraq = (() => {
       who.shot = angle; who.kick = Math.min(0.09, w.wait + 0.02); who.look = 0.3;
       for (let i = 0; i < w.pellets; i++) {
         const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
-        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, behind: w.behind || 1, by, boom: by === 'hero' && hero.boom > 0 });
+        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, behind: w.behind || 1, push: 0.16 * (w.push || 1), by, boom: by === 'hero' && hero.boom > 0 });
       }
       casings.push({ x: who.x, y: who.y, z: 16, vx: Math.cos(angle + 2) * 30, vy: Math.sin(angle + 2) * 22, vz: 45, color: kind === 'shotgun' || kind === 'spas' ? '#cf2c3f' : '#ffcf3f' });
       sound[kind]();
@@ -2227,8 +2228,8 @@ window.sosaChiraq = (() => {
           if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { if (through) met.push([u, o]); else { t = u; hit = o; } }
         }
         s.left -= Math.hypot(nx - s.x, ny - s.y);
-        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); if (through.size >= s.most) s.left = 0; }
-        if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * 0.16, s.vy * 0.16, { by: s.by }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
+        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * s.push, s.vy * s.push, { by: s.by }); if (through.size >= s.most) s.left = 0; }
+        if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * s.push, s.vy * s.push, { by: s.by }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
         s.x = nx; s.y = ny; s.first = false;
       }
       shots = shots.filter((s) => s.left > 0);
