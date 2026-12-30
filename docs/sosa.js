@@ -220,6 +220,7 @@ window.sosaChiraq = (() => {
     wheat: ramp('4f2a0e 7d4a18 b07a30 d3a052'),
     leaf: ramp('14301a 24522c 3a7a40 5a9e58 8cc482'),
     wash: ramp('2c4560 55789b 88abc6 b4cfe0 dcebf2'),
+    sand: ramp('4d3c2b 765f46 9d8465 bba17f d8c4a4'),
     camo: ramp('4a3d26 75623f a18a5c c9b27e e6d6a8'),
     concrete: ramp('34333f 53525f 777684 9c9ba6 c2c1c8'),
   };
@@ -797,9 +798,16 @@ window.sosaChiraq = (() => {
     }
     if (kind === 'tec9') return [box(at(1.4, 0, 1.7), [3.6, 0.9, 1.1], C.black), tube(at(5, 0, 1.8), at(9.4, 0, 1.8), 0.8, C.steel, (q) => flat(C.steel, Math.floor(q[0] * 1.2 + 40) % 2 ? 0.2 : -0.2)), box(at(3.4, 0, -1.8), [0.8, 0.65, 2.9], C.steel), box(at(-0.8, 0, -0.6), [0.8, 0.7, 1.7], C.black)];
     if (kind === 'vector') {
-      // The magazine is in front of the trigger, the body falls from the barrel down to it
-      return [box(at(2, 0, 2.6), [5, 0.95, 1], C.black, () => flat(C.black, 0.3)), box(at(3.6, 0, 0.7), [2.1, 1, 1.5], C.steel, (q) => (q[0] + q[2] * 0.9 > 1.9 ? flat(C.black, 0.1) : flat(C.steel, 0.12))), tube(at(6.6, 0, 1.7), at(9.2, 0, 1.7), 0.75, C.black), box(at(3.2, 0, -2.6), [0.85, 0.65, 2.6], C.black, (q) => flat(C.black, Math.abs(q[2] % 1.4) < 0.3 ? 0.55 : 0.2)),
-        tube(at(-0.6, 0, 1.2), at(-1.7, 0, -1.9), 0.9, C.black), box(at(1, 0, 0), [1.2, 0.4, 0.3], C.steel), box(at(2.4, 0, 4), [1.3, 0.5, 0.55], C.steel, () => flat(C.steel, 0.35)), tube(at(-3, 0, 2.7), at(-6, 0, 2.7), 0.5, C.steel), box(at(-6.2, 0, 1.6), [0.5, 0.8, 1.7], C.black)];
+      // A sand body that falls from the barrel back to the trigger, a long slanted magazine under it, a black rail with two sights on top
+      const slanted = (p, R, front, back, up, down, wide1, tex) => block(p, R, [front, back, [0, 1, 0, wide1], [0, -1, 0, wide1], [0, 0, 1, up], [0, 0, -1, down]], C.sand, tex);
+      return [
+        box(at(6.3, 0, 1.7), [3.3, 1, 1], C.sand, (q) => (q[0] < 0 && q[0] > -2 && Math.abs(q[2] + 0.1) < 0.45 ? flat(C.black, 0.15) : undefined)), box(at(0.6, 0, 2.1), [2.4, 0.95, 0.65], C.sand),
+        slanted(at(4.3, 0, -0.4), 4.4, [3.1, 0, -1.7, 6.3], [-3.1, 0, 1.4, 6], 1.5, 1.8, 0.95, (q) => (q[2] > 0.9 ? undefined : Math.abs(q[0] + 0.9 - q[2] * 0.45) < 0.3 && Math.abs(q[2] + 0.3) < 0.8 ? flat(C.black, 0.15) : undefined)),
+        slanted(at(3.8, 0, -4), 3.4, [3.8, 0, -1.4, 3.8], [-3.8, 0, 1.2, 1.9], 2, 2.1, 0.7, (q) => (q[2] < -1.5 ? flat(C.black, 0.2) : flat(C.sand, -0.22))),
+        box(at(4, 0, 2.95), [5.3, 0.55, 0.3], C.black, () => flat(C.black, 0.25)), box(at(8.4, 0, 3.6), [0.8, 0.5, 0.4], C.black), box(at(-0.3, 0, 3.6), [0.8, 0.5, 0.4], C.black),
+        tube(at(9.5, 0, 1.6), at(11.2, 0, 1.6), 0.6, C.black), box(at(8.3, 0, 0.6), [1.3, 0.7, 0.3], C.black), tube(at(-1.8, 0, 2.1), at(-2.5, 0, 2.1), 0.6, C.black),
+        tube(at(0.3, 0, 1.2), at(-0.8, 0, -1.9), 0.9, C.sand, () => flat(C.sand, -0.1)), tube(at(2.2, 0, -1.9), at(-0.6, 0, -2), 0.4, C.sand), tube(at(1.7, 0, 1.1), at(1.4, 0, 0), 0.3, C.black),
+      ];
     }
     if (kind === 'minigun') {
       return [...Array.from({ length: 5 }, (_, i) => { const a = i / 5 * TAU; return tube(at(4, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), at(15, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), 0.7, C.steel, () => flat(C.steel, i % 2 ? 0.25 : 0.05)); }),
