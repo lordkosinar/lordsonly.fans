@@ -2534,6 +2534,13 @@ window.sosaChiraq = (() => {
 
     const bigTitle = (size) => [once(`t1${size}`, () => banner('SOSA 2', size, C.puffer.slice(1))), once(`t2${size}`, () => banner('CHIRAQ', size, C.steel.slice(2).concat(C.white[3])))];
     let cards = [];
+    const figure = (i, size1, a16, w, h) => once(`big${i}/${size1}/${a16}/${w}x${h}/${unlocked(i)}`, () => {
+      const picture = render(person(OUTFITS[i], { fine: true }), { w, h, ox: w / 2, oy: h - 3 * size1, yaw: Math.PI / 2 + a16 / 24 * TAU, scale: size1, tilt: 0.14, dither: true });
+      // A locked one is only a shadow.
+      if (!unlocked(i)) { const ink = picture.getContext('2d'); ink.globalCompositeOperation = 'source-atop'; ink.fillStyle = '#2b2d3e'; ink.fillRect(0, 0, w, h); }
+      return picture;
+    });
+    const padlock = (x, y, color) => { pen.fillStyle = color; pen.fillRect(x + 1, y, 5, 1); pen.fillRect(x + 1, y, 1, 4); pen.fillRect(x + 5, y, 1, 4); pen.fillRect(x, y + 4, 7, 5); pen.fillStyle = '#0a0912'; pen.fillRect(x + 3, y + 6, 1, 2); };
     function chooser(now) {
       // The street behind, dark
       pen.setTransform(1, 0, 0, 1, 0, 0);
@@ -2551,8 +2558,63 @@ window.sosaChiraq = (() => {
         pen.drawImage(a, x, topAt); pen.drawImage(b, x + a.width + 6, topAt); under = topAt + a.height;
       }
       middle(pen, player ? `${player.name}, CHOOSE YOUR OUTFIT` : 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
+      if (gallery()) slides(now, under + 18); else grids(under + 18);
+      const b1 = menuButton();
+      frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
+      if (ladder) { const b2 = ladderButton(); frameBox(b2.x, b2.y, b2.w, b2.h, '#c98a1c', 'rgb(8 7 14 / 0.7)'); middle(pen, 'LADDER', b2.x + b2.w / 2, b2.y + 5, '#ffcf3f'); }
+      if (menu) menuBox();
+    }
+    // On a phone there is one fit on the screen and a finger moves to the next one.
+    const gallery = () => touch || H > W;
+    let swipe = null;              // the finger: { id, from, x, at }
+    let glide = 0;                 // how far beside its place the fit still is, it goes to 0
+    let glided = 0;
+    let facing = 0;                // a new picture of a turning fit takes a while, so nobody turns while it moves
+    const beside = () => glide + (swipe ? swipe.x - swipe.from : 0);
+    const near = (d) => (outfit + d + OUTFITS.length) % OUTFITS.length;
+    function flip(d) { const from = beside(); swipe = null; pick(near(d)); glide = calm ? 0 : from + d * W; }
+    function slides(now, top) {
+      glide *= Math.exp(-clamp(now - glided, 0, 0.05) * 13); glided = now;
+      if (Math.abs(glide) < 0.6) glide = 0;
+      const tall = H > W; const shift = Math.round(beside());
+      const dotsAt = H - inset[2] - (tall ? 22 : 12);
+      const room = W - 20 - inset[1] - inset[3];
+      // Upright everything is under the fit, on a phone lying on its side next to it
+      const words1 = tall ? Math.min(room - 24, 210) : 170;
+      const lines = Math.max(...OUTFITS.map((o) => wrap(FITS[o.id].text, 1, words1).length)) * 9;
+      const low = tall ? dotsAt - 60 - lines : dotsAt - 8;
+      const size = Math.max(1, Math.floor(Math.min((room - 50) / 24, (low - top) / 35, 6) * 2) / 2);
+      const w = Math.round(24 * size); const h = Math.round(35 * size);
+      const mid = tall ? W / 2 : W / 2 - 95; const by = top + Math.round((low - top - h) / 2);
+      const column = tall ? W / 2 : W / 2 + 75; const nameAt = tall ? low + 6 : Math.round((top + low) / 2) - 34;
+      if (!shift) facing = calm ? 0 : side(OUTFITS[outfit].back ? since * 1.1 : Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
+      const play1 = { w: 92, h: 20 }; play1.x = Math.round(column - play1.w / 2); play1.y = nameAt + 20 + lines;
+      for (const d of [0, -1, 1]) {
+        const x = shift + d * W;
+        if (Math.abs(x) >= W) continue;
+        const i = near(d); const o = OUTFITS[i];
+        const light = glow(Math.floor(w / 2), o.color); pen.drawImage(light, Math.round(mid + x) - Math.floor(w / 2), by + h - Math.round(light.height * 0.62));
+        pen.drawImage(figure(i, size, d || shift ? 0 : facing, w, h), Math.round(mid + x - w / 2), by);
+        middle(pen, o.name, column + x, nameAt, '#ffffff', 2);
+        wrap(FITS[o.id].text, 1, words1).forEach((line, k) => middle(pen, line, column + x, nameAt + 17 + k * 9, '#ffcf3f'));
+        if (unlocked(i)) { frameBox(play1.x + x, play1.y, play1.w, play1.h, '#39ff7a', 'rgb(10 40 22 / 0.85)'); middle(pen, 'PLAY', column + x, play1.y + 5, '#39ff7a', 2); } else {
+          const text = `${count(o.need)} IN ONE ROUND`; const at = Math.round(column + x - (wide(text) + 10) / 2);
+          padlock(at, play1.y + 5, '#ffcf3f'); write(pen, text, at + 10, play1.y + 8, '#ffcf3f');
+        }
+      }
+      // The neighbours are painted ahead, one in a frame, so that the first swipe does not stutter
+      if (!shift && since > 0.45) for (const d of [1, -1]) if (!ahead.has(`${near(d)}/${size}`)) { ahead.add(`${near(d)}/${size}`); figure(near(d), size, 0, w, h); break; }
+      const arrowY = by + Math.round(h / 2);
+      for (const s of [-1, 1]) for (let k = 0; k < 8; k++) { pen.fillStyle = '#c2c6d2'; pen.fillRect(Math.round(s < 0 ? 8 + inset[3] + k : W - 10 - inset[1] - k), arrowY - k, 2, 1); pen.fillRect(Math.round(s < 0 ? 8 + inset[3] + k : W - 10 - inset[1] - k), arrowY + k, 2, 1); }
+      OUTFITS.forEach((o, i) => { pen.fillStyle = i === outfit ? o.color : unlocked(i) ? '#7c8091' : '#353946'; pen.fillRect(Math.round(W / 2 - OUTFITS.length * 5 + i * 10) + 2, dotsAt, 6, 3); });
+      const strip = { y: top, h: low - top, w: 36 + inset[3] };
+      cards = []; cards.cols = 1; cards.show = { x: 0, y: top, w: W, h: dotsAt - top }; cards.arrows = [{ ...strip, x: 0, d: -1 }, { ...strip, x: W - strip.w, d: 1 }];
+    }
+    const ahead = new Set();
+    function grids(top) {
+      const tall = H > W;
       const bottom = H - inset[2] - (tall ? Math.round(H * 0.21) : touch ? 38 : 30);
-      const top = under + 18; const room = bottom - top;
+      const room = bottom - top;
       // The chosen fit is big and turns around, the others wait on small cards.
       const fits = (w, h) => Math.max(1, Math.floor(Math.min(w / 22, h / 35) * 2) / 2);
       const gap = 4; const wideW = Math.min(W - 12 - inset[1] - inset[3], 430);
@@ -2562,13 +2624,6 @@ window.sosaChiraq = (() => {
       show.x = Math.round(tall ? (W - show.w) / 2 : (W - wideW) / 2); show.y = top;
       const grid = tall ? { x: show.x, y: top + show.h + gap } : { x: show.x + show.w + gap, y: top };
       const o = OUTFITS[outfit]; const open = unlocked(outfit);
-      const figure = (i, size1, a16, w, h) => once(`big${i}/${size1}/${a16}/${w}x${h}/${unlocked(i)}`, () => {
-        const picture = render(person(OUTFITS[i], { fine: true }), { w, h, ox: w / 2, oy: h - 3 * size1, yaw: Math.PI / 2 + a16 / 24 * TAU, scale: size1, tilt: 0.14, dither: true });
-        // A locked one is only a shadow.
-        if (!unlocked(i)) { const ink = picture.getContext('2d'); ink.globalCompositeOperation = 'source-atop'; ink.fillStyle = '#2b2d3e'; ink.fillRect(0, 0, w, h); }
-        return picture;
-      });
-      const padlock = (x, y, color) => { pen.fillStyle = color; pen.fillRect(x + 1, y, 5, 1); pen.fillRect(x + 1, y, 1, 4); pen.fillRect(x + 5, y, 1, 4); pen.fillRect(x, y + 4, 7, 5); pen.fillStyle = '#0a0912'; pen.fillRect(x + 3, y + 6, 1, 2); };
       frameBox(show.x, show.y, show.w, show.h, o.color, 'rgb(18 16 30 / 0.85)');
       const turn1 = calm ? 0 : side(o.back ? since * 1.1 : Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
       const about = wrap(FITS[o.id].text, 1, show.w - 8); const most1 = Math.max(...OUTFITS.map((one) => wrap(FITS[one.id].text, 1, show.w - 8).length)) * 8 + 2;
@@ -2596,10 +2651,6 @@ window.sosaChiraq = (() => {
         return { x, y, w: cell.w, h: cell.h };
       });
       cards.show = show; cards.cols = cols;
-      const b1 = menuButton();
-      frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
-      if (ladder) { const b2 = ladderButton(); frameBox(b2.x, b2.y, b2.w, b2.h, '#c98a1c', 'rgb(8 7 14 / 0.7)'); middle(pen, 'LADDER', b2.x + b2.w / 2, b2.y + 5, '#ffcf3f'); }
-      if (menu) menuBox();
     }
 
     /* ----- Command menu ----- */
@@ -2998,7 +3049,7 @@ window.sosaChiraq = (() => {
       since += dt;
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
-      if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.' }[menu.kind]) : touch ? 'Tap an outfit, tap it again to start.' : ladder ? 'Arrows choose, Space starts, L opens the ladder, C the commands.' : 'Arrows choose, Space starts, C opens the commands.');
+      if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, L opens the ladder, C the commands.' : 'Arrows choose, Space starts, C opens the commands.');
       if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : hero.weapon === 'grenade' ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
@@ -3035,7 +3086,7 @@ window.sosaChiraq = (() => {
       if (state === 'arriving') { finish(); return; }
       if (state === 'choose') { if (since > 0.45) finish(); return; }              // a double tap must not leave the game
       if (state === 'playing' || state === 'paused' || state === 'perks') finishRound();
-      state = 'choose'; since = 0; siren = shake = flash = 0; letGo();
+      state = 'choose'; since = 0; siren = shake = flash = 0; swipe = null; glide = 0; letGo();
       wake();
     }
     function finish() {
@@ -3072,7 +3123,7 @@ window.sosaChiraq = (() => {
       }
       if (state === 'choose' && e.code === 'KeyC') { openMenu(); return; }
       if (state === 'choose' && ladder && e.code === 'KeyL') { openLadder(); return; }
-      if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
+      if (state === 'choose') { if (gallery() && (go === 'left' || go === 'right')) flip(go === 'left' ? -1 : 1); else if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
     function keyUp(e) {
       const go = KEYS[e.code] || KEYS[e.key];
@@ -3101,7 +3152,9 @@ window.sosaChiraq = (() => {
         if (!k) { if (!menu.must && !menu.busy) menu = null; } else if (k.sign) menuKey(k.sign);
       } else if (state === 'choose' && on(menuButton())) openMenu();
       else if (state === 'choose' && ladder && on(ladderButton())) openLadder();
-      else if (state === 'choose') {
+      else if (state === 'choose' && gallery()) {
+        if (!swipe) { swipe = { id: e.pointerId, from: x / scale, x: x / scale, at: performance.now(), far: 0 }; try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } }
+      } else if (state === 'choose') {
         const i = cards.findIndex((c) => x / scale >= c.x && x / scale < c.x + c.w && y / scale >= c.y && y / scale < c.y + c.h);
         const s = cards.show;
         if (i >= 0) { if (i === outfit) play(); else pick(i); } else if (s && x / scale >= s.x && x / scale < s.x + s.w && y / scale >= s.y && y / scale < s.y + s.h) play();
@@ -3122,8 +3175,21 @@ window.sosaChiraq = (() => {
         try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
       }
     }
+    function swiped(e) {
+      const { from, x, at, far } = swipe; const gone = x - from; const y = place(e)[1] / scale;
+      const fast = Math.abs(gone) > 14 && performance.now() - at < 300;
+      if (e.type === 'pointerup' && state === 'choose' && !menu) {
+        if (far < 7) {
+          const inside = (c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h;
+          const arrow = cards.arrows?.find(inside);
+          if (arrow) flip(arrow.d); else if (cards.show && inside(cards.show)) play();
+        } else if (fast || Math.abs(gone) > W * 0.22) flip(gone < 0 ? 1 : -1);
+      }
+      if (swipe) { glide = calm ? 0 : beside(); swipe = null; }
+    }
     function pointerUp(e) {
       wake();
+      if (swipe && e.pointerId === swipe.id) { swiped(e); return; }
       if (e.pointerId === trigger) trigger = null;
       if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
       if (e.pointerId === sight.id) {
@@ -3139,7 +3205,7 @@ window.sosaChiraq = (() => {
     addEventListener('resize', resize); addEventListener('blur', pause);
     document.addEventListener('visibilitychange', hidden);
     root.addEventListener('pointerdown', pointerDown);
-    root.addEventListener('pointermove', (e) => { for (const one of [stick, sight]) if (e.pointerId === one.id) lean(one, ...place(e)); });
+    root.addEventListener('pointermove', (e) => { if (swipe && e.pointerId === swipe.id) { swipe.x = place(e)[0] / scale; swipe.far = Math.max(swipe.far, Math.abs(swipe.x - swipe.from)); return; } for (const one of [stick, sight]) if (e.pointerId === one.id) lean(one, ...place(e)); });
     root.addEventListener('pointerup', pointerUp); root.addEventListener('pointercancel', pointerUp);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     // Only this stops the magnifier and the selecting of text under a held finger on an iPhone.
@@ -3192,7 +3258,7 @@ window.sosaChiraq = (() => {
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
       drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       bombs: () => bombs, shots: () => shots,
-      info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
+      info: () => ({ outfit, W, H, scale, inset, camera, pictures: pictures.size }),
     };
   };
 })();
