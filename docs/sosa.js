@@ -27,6 +27,9 @@ window.sosaChiraq = (() => {
     // The Tec-9 kills a bit faster up close, the Uzi is more exact and reaches further.
     tec9: { name: 'TEC-9', wait: 0.085, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 70, kick: 1 },
     // Only with the skill Hitman: two of them, so twice as many shots from twice as much ammo
+    // Only for the fits that have it in their drops. A bit weaker than the TEC-9, but no other one shoots so fast.
+    vector: { name: 'VECTOR', wait: 0.05, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 90, kick: 1, walk: 1.1 },
+    vectors: { name: 'DUAL VECTOR', wait: 0.025, damage: 0.5, pellets: 1, spread: 0.12, speed: 470, reach: 145, ammo: 180, kick: 1, walk: 1.1 },
     tec9s: { name: 'DUAL TEC-9', wait: 0.0425, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 140, kick: 1 },
     dracos: { name: 'DUAL DRACO', wait: 0.075, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 60, kick: 2, walk: 1.05 },
     // through: how many Opps one bullet goes through, behind: share of the damage for the next one behind the first
@@ -35,7 +38,7 @@ window.sosaChiraq = (() => {
     grenade: { name: 'GRENADE', wait: 0.4, speed: 130, ammo: 1 },
     minigun: { name: 'MINIGUN', wait: 0.045, damage: 0.9, pellets: 1, spread: 0.1, speed: 520, reach: 260, ammo: Infinity, kick: 2 },     // only from a perk
   };
-  const PAIR = { glock: 'dual', tec9: 'tec9s', draco: 'dracos' };       // what the skill Hitman makes of a weapon
+  const PAIR = { glock: 'dual', tec9: 'tec9s', draco: 'dracos', vector: 'vectors' };       // what the skill Hitman makes of a weapon
   const TWO = Object.fromEntries(Object.entries(PAIR).map(([one, two]) => [two, one]));      // weapons held in both hands
   // What the other things do, and what the player is told about them. drug: belongs to the drugs, all of them at once make the player fully geeked out.
   const EXTRAS = {
@@ -63,7 +66,7 @@ window.sosaChiraq = (() => {
   const ARMED = 1.5;               // a baton or a bat hurts so much more than a fist
   const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 4, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
   // All the drugs at once: the player explodes, is healthy again and sober. after: seconds of the sparks behind it
-  const GEEKED_OUT = { name: 'FULLY GEEKED OUT', reach: 200, damage: 40, after: 1.4, colors: ['#8ff3ff', '#3df0e0', '#ffffff', '#ffe95a'] };
+  const GEEKED_OUT = { name: 'FULLY GEEKED OUT', needs: 4, reach: 200, damage: 40, after: 1.4, colors: ['#8ff3ff', '#3df0e0', '#ffffff', '#ffe95a'] };
   const BLAST = { reach: 62, damage: 8 };
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 7, fein: 4, police: 11, swat: 15 };
@@ -138,7 +141,8 @@ window.sosaChiraq = (() => {
 
   /*
     What every fit is good for, by its id. perk and skill: the player starts with it, ammo: more bullets in every weapon,
-    audi: its own seconds and share, gang: so many fits come with Glo Gang, exp: times more experience.
+    audi: its own seconds and share, gang: so many fits come with Glo Gang, exp: times more experience,
+    drugs: so many different ones at once make it fully geeked out, drops: weapons that only this fit finds, opp: chance after a kill, street: share beside RATES.street.
   */
   const FITS = {
     puffer: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
@@ -148,8 +152,8 @@ window.sosaChiraq = (() => {
     black: { text: 'STARTS WITH THE SKILL DARKER', skill: 'darker' },
     slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
     aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
-    pattern: { text: '25% MORE XP FROM EVERY OPP', exp: 1.25 },
-    religion: { text: 'STARTS WITH THE SKILL HITMAN', skill: 'hitman' },
+    pattern: { text: '10% MORE XP. ONLY THIS FIT FINDS THE VECTOR', exp: 1.1, drops: { vector: { opp: 0.03, street: 14 } } },
+    religion: { text: 'STARTS WITH HITMAN. ANY 3 DRUGS MAKE HIM FULLY GEEKED OUT', skill: 'hitman', drugs: 3 },
   };
 
   const WORLD = { w: 1120, h: 760 };
@@ -661,7 +665,7 @@ window.sosaChiraq = (() => {
     for (const s of [-1, 1]) {
       const shoulder = [0, s * (look.bare ? 4.8 : 5.6), 19.4];
       let hand = [2 - swing * s * 3.6, s * 7.4, 10.6]; let elbow = [-0.6 - swing * s * 1.6, s * 7.4, 14.6];
-      if (['glock', 'deagle', 'tec9', 'draco'].includes(hold)) { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (TWO[hold]) { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (hold === 'grenade') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
+      if (['glock', 'deagle', 'tec9', 'draco', 'vector'].includes(hold)) { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (TWO[hold]) { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (hold === 'grenade') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
         hand = s > 0 ? [4.6, 3.6, 15.4] : [10.4, 1.4, 16.2]; elbow = s > 0 ? [0, 7.4, 15] : [4.6, -4.6, 15.2];
       }
       if (slack && !punch) { hand = [4.6 + swing * s * 2, s * 5.6, 10.2]; elbow = [2, s * 6.6, 14.6]; }
@@ -791,6 +795,11 @@ window.sosaChiraq = (() => {
         tube(at(1.2, 0, 0.9), at(-0.8, 0, -3), 1, C.black), tube(at(3.6, 0, 0.6), at(2.6, 0, -1), 0.4, C.steel), tube(at(2.6, 0, -1), at(1, 0, -1), 0.4, C.steel)];
     }
     if (kind === 'tec9') return [box(at(1.4, 0, 1.7), [3.6, 0.9, 1.1], C.black), tube(at(5, 0, 1.8), at(9.4, 0, 1.8), 0.8, C.steel, (q) => flat(C.steel, Math.floor(q[0] * 1.2 + 40) % 2 ? 0.2 : -0.2)), box(at(3.4, 0, -1.8), [0.8, 0.65, 2.9], C.steel), box(at(-0.8, 0, -0.6), [0.8, 0.7, 1.7], C.black)];
+    if (kind === 'vector') {
+      // The magazine is in front of the trigger, the body falls from the barrel down to it
+      return [box(at(2, 0, 2.6), [5, 0.95, 1], C.black, () => flat(C.black, 0.3)), box(at(3.6, 0, 0.7), [2.1, 1, 1.5], C.steel, (q) => (q[0] + q[2] * 0.9 > 1.9 ? flat(C.black, 0.1) : flat(C.steel, 0.12))), tube(at(6.6, 0, 1.7), at(9.2, 0, 1.7), 0.75, C.black), box(at(3.2, 0, -2.6), [0.85, 0.65, 2.6], C.black, (q) => flat(C.black, Math.abs(q[2] % 1.4) < 0.3 ? 0.55 : 0.2)),
+        tube(at(-0.6, 0, 1.2), at(-1.7, 0, -1.9), 0.9, C.black), box(at(1, 0, 0), [1.2, 0.4, 0.3], C.steel), box(at(2.4, 0, 4), [1.3, 0.5, 0.55], C.steel, () => flat(C.steel, 0.35)), tube(at(-3, 0, 2.7), at(-6, 0, 2.7), 0.5, C.steel), box(at(-6.2, 0, 1.6), [0.5, 0.8, 1.7], C.black)];
+    }
     if (kind === 'minigun') {
       return [...Array.from({ length: 5 }, (_, i) => { const a = i / 5 * TAU; return tube(at(4, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), at(15, Math.cos(a) * 1.5, 1 + Math.sin(a) * 1.5), 0.7, C.steel, () => flat(C.steel, i % 2 ? 0.25 : 0.05)); }),
         drum(at(13.4, 0, 1), 2.7, 0.7, C.black, undefined, 0), drum(at(1.4, 0, 1), 3, 3, C.steel, undefined, 0), box(at(-3, 0, 1), [2, 1.8, 2], C.black), box(at(1, 0, -3), [2, 2, 1.6], C.olive)];
@@ -1688,7 +1697,7 @@ window.sosaChiraq = (() => {
       if (clock.grenade <= 0) { lay('grenade'); clock.grenade = between(...RATES.grenadeEvery); }
       clock.gift -= dt;
       if (has('dealer') && (clock.drugs -= dt) <= 0) { lay(chosen(RATES.drugs, 100)); clock.drugs = between(...RATES.drugsEvery); }
-      if (clock.gift <= 0) { lay(chosen(RATES.street, 100)); clock.gift = between(...RATES.streetEvery); }
+      if (clock.gift <= 0) { lay(chosen(...streetPool())); clock.gift = between(...RATES.streetEvery); }
     }
     function lay(kind) {
       if (!kind) return;
@@ -1705,9 +1714,15 @@ window.sosaChiraq = (() => {
       for (const [kind, rate] of Object.entries(rates)) { luck -= rate; if (luck < 0) return kind; }
       return null;
     }
+    function streetPool() {
+      const pool = { ...RATES.street };
+      for (const [kind, { street }] of Object.entries(power().drops || {})) pool[kind] = street;
+      return [pool, Object.values(pool).reduce((a, b) => a + b, 0)];
+    }
     function drop(opp) {
       const only = RATES.only[opp.kind];
       const rates = { ...(only || RATES.fromOpp) };
+      if (!only) for (const [kind, { opp: rate }] of Object.entries(power().drops || {})) rates[kind] = rate;
       if (!only && hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
       if (opp.kind === 'police' || opp.kind === 'swat') for (const drug of DRUGS) delete rates[drug];
       Object.assign(rates, RATES.special[opp.kind]);
@@ -1768,10 +1783,10 @@ window.sosaChiraq = (() => {
       const { name, reach, damage, after, colors } = GEEKED_OUT;
       hero.shocks -= dt;
       if (hero.shocks > 0 && Math.random() < dt * (calm ? 8 : 30)) boltAround(4, between(26, 60));
-      if (!DRUGS.every((kind) => drugLeft(kind) > 0)) return;
+      if (DRUGS.filter((kind) => drugLeft(kind) > 0).length < (power().drugs || GEEKED_OUT.needs)) return;
       hero.shocks = after; flash = 1;
       float(name, hero.x - wide(name, 2) / 2, hero.y - 62, colors[0], 2);
-      note = { text: 'Fully geeked out: every drug at once.', until: time + 3 };
+      note = { text: 'Fully geeked out: too many drugs at once.', until: time + 3 };
       for (const o of opps) if (Math.hypot(o.x - hero.x, o.y - hero.y) < reach) bolt(hero.x, hero.y - 14, o.x, o.y - 14, 0.45);
       for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + between(-0.2, 0.2); bolt(hero.x, hero.y - 14, hero.x + Math.cos(a) * reach, hero.y - 14 + Math.sin(a) * reach * 0.75, between(0.25, 0.5)); }
       blast({ x: hero.x, y: hero.y }, { reach, damage, colors });
@@ -2269,7 +2284,7 @@ window.sosaChiraq = (() => {
       // Seen from the front, except for the weapons, which lie on their side
       if (MODELS[kind]) return render(MODELS[kind](), { w: 34, h: 26, ox: 17, oy: 22, yaw: kind === 'potion' ? 0 : Math.PI / 2, scale: { potion: 0.95, pill: 1.1, nuke: 1.05 }[kind] || 1, tilt: kind === 'lean' ? 0.45 : 0.25 });
       const parts = TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], spas: [-4, 0, 6], ak: [-3, 0, 7], ar15: [-4, 0, 6], draco: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3] }[kind] || [-3, 0, 6]);
-      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, minigun: 1.2, ak: 1.15, deagle: 1.6, tec9: 1.45, tec9s: 1.15, draco: 1.5, dracos: 1.15, ar15: 1.15 }[kind] || 1.3, tilt: 0.25 });
+      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, minigun: 1.2, ak: 1.15, deagle: 1.6, tec9: 1.45, tec9s: 1.15, vector: 1.45, vectors: 1.15, draco: 1.5, dracos: 1.15, ar15: 1.15 }[kind] || 1.3, tilt: 0.25 });
     });
     const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', xanny: '#9fd0ff', bling: '#ffcf3f' };
 
@@ -2867,6 +2882,8 @@ window.sosaChiraq = (() => {
       uzi() { crack(6200, 0.07, 0.2); tone('triangle', 260, 90, 0.05, 0.16); },
       dual() { sound.glock(); },
       tec9s() { sound.tec9(); },
+      vectors() { sound.vector(); },
+      vector() { crack(6800, 0.04, 0.13); tone('triangle', 260, 110, 0.035, 0.12); },
       dracos() { sound.draco(); },
       draco() { crack(3400, 0.18, 0.38); tone('triangle', 160, 40, 0.13, 0.34); },
       ar15() { crack(5400, 0.12, 0.3); tone('triangle', 220, 60, 0.08, 0.26); },
@@ -3153,7 +3170,7 @@ window.sosaChiraq = (() => {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
-      give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
+      drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, blocked, cellOf,
       bombs: () => bombs, shots: () => shots,
       info: () => ({ W, H, scale, inset, camera, pictures: pictures.size }),
     };
