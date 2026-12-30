@@ -136,7 +136,7 @@ window.sosaChiraq = (() => {
     glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS. SWAT STILL COMES', share: 3, seconds: 60, color: '#4a90ff' },
-    feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '15 SECONDS. +30% DAMAGE TO THE POLICE AND SWAT', share: 4, seconds: 15, more: 0.3, color: '#f0a03a' },
+    feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '25 SECONDS. +30% DAMAGE TO THE POLICE AND SWAT', share: 4, seconds: 25, more: 0.3, color: '#f0a03a' },
   };
 
   /*
@@ -157,14 +157,14 @@ window.sosaChiraq = (() => {
 
   /*
     What every fit is good for, by its id. perk and skill: the player starts with it, ammo: more bullets in every weapon,
-    audi: its own seconds and share, gang: so many fits come with Glo Gang, exp: times more experience,
+    audi: its own seconds, two: his glock without limit is a dual one, gang: so many fits come with Glo Gang, exp: times more experience,
     drugs: so many different ones at once make it fully geeked out, drops: weapons that only this fit finds, opp: chance after a kill, street: share beside RATES.street.
   */
   const FITS = {
     puffer: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
     denim: { text: 'STARTS WITH THE PERK MORE LIFE', perk: 'health' },
     polo: { text: '+10 AMMO IN EVERY WEAPON', ammo: 10 },
-    white: { text: 'AUDI LASTS 15 SECONDS AND COMES 2X AS OFTEN', audi: { seconds: 15, share: 10 } },
+    white: { text: 'STARTS WITH A DUAL GLOCK. AUDI LASTS 15 SECONDS', audi: { seconds: 15 }, two: true },
     black: { text: 'STARTS WITH THE SKILL DARKER', skill: 'darker' },
     slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
     aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
@@ -2079,7 +2079,8 @@ window.sosaChiraq = (() => {
       hero.fast = change(hero.fast); hero.safe = change(hero.safe); slow = change(slow);
     }
     const seconds = (kind) => EXTRAS[kind].seconds * (has('geeked') && EXTRAS[kind].drug && !EXTRAS[kind].steady ? SKILLS.geeked.more : 1);
-    const inHand = (kind) => (has('hitman') && PAIR[kind]) || kind;       // with the skill Hitman two of them
+    const paired = (kind) => has('hitman') || (kind === 'glock' && !!power().two);      // one in each hand
+    const inHand = (kind) => (paired(kind) && PAIR[kind]) || kind;
     const full = (kind) => (WEAPONS[kind].throws ? 1 : Math.round((WEAPONS[inHand(kind)].ammo + (power().ammo || 0)) * (1 + stacked('strapped'))));
     const walking = () => PLAYER_SPEED * (1 + stacked('force')) * (WEAPONS[gun()].walk || 1) * (hero.look > 0.2 ? WEAPONS[gun()].run || 1 : 1);      // look: 0.3 right after a shot
     const gun = () => (hero.mini > 0 ? 'minigun' : inHand(hero.weapon));
@@ -2518,7 +2519,6 @@ window.sosaChiraq = (() => {
       const skills = level % SKILL_EVERY === 0;
       const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
       if (!skills) {
-        if (power().audi) pool.audi = power().audi.share;
         // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
         if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire', 'feds']) delete pool[kind];
         if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
@@ -2553,7 +2553,7 @@ window.sosaChiraq = (() => {
       if (kind === 'ammo') {
         hero.ammoLeft = perk.seconds;
         const w = WEAPONS[hero.weapon].throws ? hero.before : hero;           // not for a throwable, but for the weapon that comes after it
-        if (w && w.weapon === 'glock' && !has('hitman')) { w.weapon = 'dual'; w.ammo = full('dual'); }
+        if (w && w.weapon === 'glock' && !paired('glock')) { w.weapon = 'dual'; w.ammo = full('dual'); }
       }
       if (kind === 'armor') hero.armor = perk.takes;
       if (kind === 'boom') hero.boom = perk.seconds;
