@@ -184,6 +184,11 @@ window.sosaChiraq = (() => {
     burnt: ramp('0b0a0d 17151a 26232a 3a343a 57494a'),
     pearl: ramp('5d6078 82869c a4a9bb c2c6d3 d9dce5 ebedf2 f7f8fb ffffff'),
     polo: ramp('08301c 0f4a2b 17683d 238a52 4fb67c'),
+    aqua: ramp('0d3b46 14606f 1f8a9b 35b0bd 7fd8dc'),
+    neon: ramp('5f7a10 9cc41c c8f03a e8ff8a'),
+    taupe: ramp('3e342f 63564e 857870 a3968d c2b7ae'),
+    wheat: ramp('4f2a0e 7d4a18 b07a30 d3a052'),
+    leaf: ramp('14301a 24522c 3a7a40 5a9e58 8cc482'),
     wash: ramp('2c4560 55789b 88abc6 b4cfe0 dcebf2'),
     camo: ramp('4a3d26 75623f a18a5c c9b27e e6d6a8'),
     concrete: ramp('34333f 53525f 777684 9c9ba6 c2c1c8'),
@@ -423,6 +428,84 @@ window.sosaChiraq = (() => {
     parts.push(box([0, 0, 10.5], [3.6, 4.7, 0.8], C.cream, (q, n) => (n[0] > 0.6 && Math.abs(q[1]) < 0.9 ? flat(C.gold, 0.1) : flat(C.cream, Math.floor(q[1] * 1.2 + 40) % 2 ? 0.15 : -0.2))));
   }
 
+  // A picture of rows of signs: the sign at a place, across and down from its upper left corner
+  const signAt = (rows, across, down) => { const row = rows[Math.floor(down)]; const sign = row && across >= 0 ? row[Math.floor(across)] : undefined; return sign === '.' ? undefined : sign; };
+
+  // Aqua polo with a flag on one side, a neon patch on the other, and a chain with a square of ice
+  function aquaPolo(parts) {
+    const patch = ['..11..', '.111..', '..1111', '.1111.', '111111', '.1..1.', '1...1.'];
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const front = n[0] > 0.2; const beside = Math.abs(q[1]);
+      if (front) {
+        if (beside < 1 && z > 18.4) return flat(C.aqua, beside > 0.72 ? -0.35 : Math.abs(((z + 9) % 1.5) - 0.7) < 0.24 && beside < 0.28 ? 0.45 : -0.08);
+        if (q[1] > 1.5 && q[1] < 3.7 && z > 17.4 && z < 19) return q[1] > 2.7 && z > 18.2 ? flat(C.navy, 0.1) : flat(Math.floor(z / 0.32) % 2 ? C.puffer : C.white, 0.15);
+        if (q[1] > 1.7 && q[1] < 3.6 && z > 16.3 && z < 17) return Math.floor((q[1] + 9) / 0.3) % 2 ? flat(C.navy, 0) : undefined;
+        if (signAt(patch, (-1.4 - q[1]) / 0.36, (19.6 - z) / 0.42)) return flat(C.neon, 0.15);
+      }
+      return flat(C.aqua, (noise(q[1] * 1.4 + 8, z * 1.2) - 0.5) * 0.14);
+    };
+    parts.push(ball([0, 0, 16.2], [3.7, 5.3, 6], C.aqua, cloth(16.2)), ball([0, 0, 12.8], [3.6, 4.9, 3.2], C.aqua, cloth(12.8)));
+    for (const k of [-1, 1]) parts.push(tube([2.6, k * 1, 20.3], [0.6, k * 3, 22], 0.85, C.aqua), tube([0.6, k * 3, 22], [-2.4, k * 1.8, 22], 0.85, C.aqua), tube([2.9, k * 1.7, 20.6], [4.3, k * 0.5, 15.2], 0.38, C.gold, (q) => flat(C.gold, Math.floor(q[2] * 2.2 + 40) % 2 ? 0.35 : 0)));
+    parts.push(box([4.4, 0, 14.4], [0.4, 1.25, 1.15], C.pearl, (q) => flat(C.pearl, noise(q[1] * 3 + 5, q[2] * 3) > 0.5 ? 0.3 : -0.1)));
+    parts.push(box([0, 0, 10.6], [3.6, 4.7, 0.75], C.navy, (q, n) => (n[0] > 0.6 && Math.abs(q[1] + 0.8) < 0.75 ? flat(C.steel, 0.5) : Math.abs(q[2]) < 0.26 ? flat(C.white, 0.05) : undefined)));
+    parts.push(tube([3.9, -0.4, 10.4], [4.1, 2.6, 8.4], 0.55, C.navy, (q, n) => (n[0] > 0.8 ? flat(C.white, 0.05) : undefined)));
+  }
+  // Taupe polo with a fine woven pattern, dark brown collar and a brown belt with a gold buckle
+  function patternPolo(parts) {
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const front = n[0] > 0.2; const beside = Math.abs(q[1]);
+      if (front && beside < 0.75 && z > 17) return flat(C.taupe, beside > 0.5 ? -0.35 : Math.abs(((z + 9) % 1.6) - 0.8) < 0.26 && beside < 0.28 ? 0.45 : 0.12);
+      const a = Math.abs((((q[1] + z) / 1.5) % 1 + 1) % 1 - 0.5); const b = Math.abs((((q[1] - z) / 1.5) % 1 + 1) % 1 - 0.5);
+      return flat(C.taupe, a < 0.13 || b < 0.13 ? -0.2 : a > 0.38 && b > 0.38 ? -0.3 : 0.1);
+    };
+    parts.push(ball([0, 0, 16.2], [3.8, 5.4, 6], C.taupe, cloth(16.2)), ball([0, 0, 12.8], [3.7, 5, 3.2], C.taupe, cloth(12.8)));
+    for (const k of [-1, 1]) parts.push(tube([2.7, k * 1.1, 20.1], [0.6, k * 3, 22], 0.95, C.rust, () => flat(C.rust, -0.15)), tube([0.6, k * 3, 22], [-2.4, k * 1.8, 22], 0.95, C.rust, () => flat(C.rust, -0.15)));
+    parts.push(box([0, 0, 10.6], [3.6, 4.7, 0.8], C.wood, (q, n) => (n[0] > 0.6 && Math.abs(q[1]) < 1 ? flat(C.gold, Math.abs(q[1]) < 0.45 && Math.abs(q[2]) < 0.35 ? -0.35 : 0.2) : flat(C.wood, Math.floor(q[1] * 1.4 + 40) % 2 ? 0.05 : -0.25))));
+  }
+  // Red leather jacket with green sleeves, open over a white tee. On its back the head of a chief with a big feather bonnet looks to the left.
+  const FACE = ['...cccccccc', '..ccccccccc', '..ccccccccc', '..kkkkccccc', '.cckkcccckc', '.cccccccckc', 'ccccccccckc', 'cccccccckcc', 'cckccccckcc', '..cccccckcc', '.kkkkccccc.', '..ccccccc..', '..kkccccc..', '..cccccc...', '...cccc....'];
+  function chief(across, up) {
+    const face = signAt(FACE, (across + 4.4) / 0.31, (1.35 - up) / 0.31);
+    if (face) return face === 'c' ? flat(C.cream, 0.3) : flat(C.black, 0);
+    const x = across - 0.35; const y = up - 0.1; const far = Math.hypot(x, y); const angle = Math.atan2(y, x);
+    if (far < 2.5) {
+      // Beads of the bonnet in rows, a light edge around
+      if (far > 2.2 && angle > -1.9 && angle < 2.9) return flat(C.cream, 0.15);
+      return Math.floor(far / 0.36 + 40) % 2 && Math.floor(angle * far * 2.2 + 80) % 2 ? flat(C.cream, -0.05) : flat(C.leaf, -0.25);
+    }
+    if (angle > 2.5 || angle < -1.95) return undefined;
+    // Feathers: long pointed rays with a gap between two of them
+    const ray = ((angle + 9) / 0.27) % 1; const long = 4.15 - Math.abs(ray - 0.58) * 1.3 - Math.max(0, angle - 1.4) * 0.8;
+    if (far > long) return undefined;
+    return ray < 0.2 ? flat(C.puffer, -0.42) : flat(C.cream, far > 3.6 ? 0.1 : 0.32);
+  }
+  function chiefJacket(parts) {
+    const open = 1.9;
+    const leather = (up) => (q, n, level) => {
+      const z = q[2] + up; const beside = Math.abs(q[1]);
+      if (n[0] > 0 && beside < open + (z - 14) * 0.05) return null;
+      if (n[0] > 0 && beside < open + 0.45) return flat(C.steel, 0.45);
+      if (z < 11.9) return flat(C.leaf, Math.floor(q[1] * 2 + 60) % 2 ? -0.2 : 0);
+      if (n[0] < -0.05) {
+        const mark = chief(q[1], z - 15.6);
+        if (mark) return mark;
+        // Green letters in an arc over it, too small to be read
+        const far = Math.hypot(q[1], z - 14.6); const a = Math.atan2(z - 14.6, q[1]);
+        if (far > 5.15 && far < 5.9 && a > 0.35 && a < 2.8 && ((a + 9) / 0.2) % 1 > 0.28) return flat(C.leaf, noise(a * 14, far * 5) > 0.7 ? 0.3 : 0.05);
+      }
+      return flat(C.puffer, level > 0.8 ? -0.04 : -0.02);
+    };
+    parts.push(ball([0, 0, 16.2], [4.3, 6, 6.2], C.puffer, leather(16.2)), ball([0, 0, 13], [4.3, 5.7, 3.2], C.puffer, leather(13)));
+    parts.push(ball([0, 0, 16], [3.8, 5.2, 6], C.tee, (q) => flat(C.tee, Math.abs(q[1]) > 1.5 ? -0.25 : (noise(q[1] * 1.5, q[2]) - 0.5) * 0.1)), box([0, 0, 11], [3.4, 4.4, 1], C.tee));
+    for (const k of [-1, 1]) parts.push(tube([2.4, k * 2.6, 20.6], [0.4, k * 3.3, 22.2], 0.9, C.leaf), tube([0.4, k * 3.3, 22.2], [-2.6, k * 1.9, 22.2], 0.9, C.leaf));
+    parts.push(tube([-2.6, -1.9, 22.2], [-2.6, 1.9, 22.2], 0.9, C.leaf));
+    // Waistband with a leather label on the back
+    parts.push(box([0, 0, 10.2], [3.5, 4.6, 0.9], C.jeans, (q, n) => {
+      if (n[0] < -0.6 && q[1] > 0.7 && q[1] < 3.3 && q[2] > -0.75) return flat(C.cream, Math.abs(q[2]) < 0.2 && Math.floor(q[1] * 3) % 2 ? -0.4 : 0.05);
+      return Math.abs(q[2] + 0.6) < 0.16 ? flat(C.cream, 0) : undefined;
+    }));
+  }
+
   // Heavy vest with plates and pouches, white letters on the back stay only a bright stripe
   function swatVest(parts) {
     parts.push(ball([0, 0, 15.6], [3.8, 5.3, 6], C.navy), box([0, 0, 16.2], [4.5, 5.2, 4.6], C.black, (q, n) => {
@@ -438,14 +521,17 @@ window.sosaChiraq = (() => {
     parts.push(box([0, 0, 11], [3.7, 4.7, 0.9], C.black));
   }
 
-  // need: points in one round that unlock it for good
+  // need: points in one round that unlock it for good, back: it turns all around, there is something to see on the back
   const OUTFITS = [
     { id: 'puffer', name: 'RED PUFFER', color: '#f0505a', vest: redVest, pants: C.cargo, cargo: true, shoes: C.kicks, sole: true, skin: C.skin, sleeve: C.tee, dreads: true, watch: true },
     { id: 'denim', name: 'BLUE DENIM', color: '#67b6ea', vest: denimVest, pants: C.jeans, shoes: C.white, skin: C.skin, sleeve: C.tee, trim: true, dreads: true, shades: true, ink: true },
     { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
-    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', need: 50000, vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
-    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', need: 125000, vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
-    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', need: 250000, vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
+    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', need: 100000, vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
+    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', need: 200000, vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
+    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', need: 300000, vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
+    { id: 'aqua', name: 'AQUA POLO', color: '#35b0bd', need: 450000, vest: aquaPolo, pants: C.tee, shoes: C.gray, laces: C.aqua, skin: C.skin, sleeve: C.aqua, number: true, dreads: true, bangs: true, watch: true },
+    { id: 'pattern', name: 'BROWN POLO', color: '#c2b7ae', need: 600000, vest: patternPolo, pants: C.wash, washed: true, shoes: C.white, skin: C.skin, sleeve: C.taupe, cuffs: C.rust, dreads: true, ink: true, watch: C.pearl },
+    { id: 'religion', name: 'TRUE RELIGION', color: '#5a9e58', need: 800000, vest: chiefJacket, pants: C.jeans, stitched: true, shoes: C.wheat, boots: true, back: true, skin: C.skin, sleeve: C.leaf, long: true, patches: true, dreads: true, tails: true },
   ];
   const SNITCHES = [
     { skin: C.skin, top: C.gray, hood: C.gray, pants: C.black, shoes: C.white, long: true },
@@ -487,9 +573,24 @@ window.sosaChiraq = (() => {
       } : look.camo ? (q) => {
         const spot = noise(Math.atan2(q[1], q[0]) * 1.6 + 9, q[2] * 0.9 + 30);
         return spot > 0.76 ? flat(C.wood, -0.1) : spot > 0.55 ? flat(C.olive, 0.1) : flat(C.camo, spot < 0.2 ? 0.22 : 0);
-      } : look.washed ? (q, n) => flat(C.wash, n[0] > 0.5 && Math.abs(q[2]) < 2.4 ? 0.14 : (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.24 - 0.06) : undefined;
-      parts.push(tube(hip, knee, legWidth, look.pants, look.camo || look.washed ? cloth : undefined), tube(knee, foot, legWidth * (look.torn ? 0.8 : 0.92), look.torn ? look.skin : look.pants, look.torn ? dirty : cloth));
-      parts.push(ball([foot[0] + 1.2, foot[1], 1.3 + up], [look.bare ? 2.9 : 3.3, look.bare ? 1.5 : 1.9, 1.6], look.shoes || look.skin, look.sole ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[0] > 1.6 ? flat(C.black, 0.1) : undefined) : look.laces ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[2] > 0.5 && Math.abs(q[1]) < 0.9 && q[0] > -0.6 && q[0] < 2 && Math.floor(q[0] * 1.6 + 8) % 2 ? flat(look.laces, 0.15) : undefined) : undefined));
+      } : look.washed ? (q, n) => flat(C.wash, n[0] > 0.5 && Math.abs(q[2]) < 2.4 ? 0.14 : (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.24 - 0.06) : look.stitched ? (q, n, level, shin) => {
+        const back = n[0] < -0.25; const upper = !shin; const beside = Math.abs(q[1]);
+        // Thick light seams on the sides
+        if (Math.abs(n[1]) > 0.86 && Math.abs(q[0]) < 0.3 && Math.floor(q[2] * 2.2 + 40) % 3) return flat(C.cream, 0);
+        if (back && upper && beside < 1.75 && q[2] < 2.1 && q[2] > -1.7) {
+          // Back pocket: an edge, a flap with a point, a button and a horseshoe
+          if (beside > 1.5 || q[2] < -1.45 || q[2] > 1.85) return flat(C.cream, -0.02);
+          if (Math.hypot(q[1], q[2] - 0.55) < 0.32) return flat(C.steel, 0.6);
+          if (Math.abs(q[2] - (0.35 + Math.abs(beside - 0.75) * 0.55)) < 0.17) return flat(C.cream, -0.02);
+          if (q[2] < 0.1 && Math.abs(Math.hypot(q[1], (q[2] + 0.2) * 0.9) - 0.85) < 0.17) return flat(C.cream, -0.08);
+          return flat(C.jeans, -0.12);
+        }
+        if (n[0] > 0.25 && upper && Math.abs(q[2] - (1.2 + q[1] * s * 0.5)) < 0.2 && q[1] * s > -0.3) return flat(C.cream, -0.05);
+        return flat(C.jeans, n[0] > 0.4 ? 0.14 : (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.14);
+      } : undefined;
+      parts.push(tube(hip, knee, legWidth, look.pants, look.camo || look.washed || look.stitched ? cloth : undefined), tube(knee, foot, legWidth * (look.torn ? 0.8 : 0.92), look.torn ? look.skin : look.pants, look.torn ? dirty : look.stitched ? (q, n, level) => cloth(q, n, level, true) : cloth));
+      if (look.boots) parts.push(tube([foot[0] + 0.3, foot[1], 3 + up], [foot[0] + 0.3, foot[1], 1.8 + up], 1.9, C.wheat));
+      parts.push(ball([foot[0] + 1.2, foot[1], 1.3 + up], [look.bare ? 2.9 : 3.3, look.bare ? 1.5 : 1.9, 1.6], look.shoes || look.skin, look.sole ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[0] > 1.6 ? flat(C.black, 0.1) : undefined) : look.boots ? (q) => (q[2] < -0.8 ? flat(C.wood, -0.1) : q[2] > 0.5 && Math.abs(q[1]) < 0.8 && Math.floor(q[0] * 1.6 + 8) % 2 ? flat(C.wood, -0.05) : undefined) : look.laces ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[2] > 0.5 && Math.abs(q[1]) < 0.9 && q[0] > -0.6 && q[0] < 2 && Math.floor(q[0] * 1.6 + 8) % 2 ? flat(look.laces, 0.15) : undefined) : undefined));
     }
     const top = parts.length;
     if (look.vest) look.vest(parts);
@@ -535,7 +636,10 @@ window.sosaChiraq = (() => {
       }
       const cuff = shoulder.map((v, i) => mix(v, elbow[i], 0.72));
       if (look.bare) parts.push(tube(shoulder, elbow, 1.35, look.skin, dirty), tube(elbow, hand, 1.2, look.skin, dirty));
-      else if (look.long || look.police) parts.push(tube(shoulder, elbow, 2, sleeve), tube(elbow, hand, 1.7, sleeve));
+      else if (look.long || look.police) {
+        const red = look.patches ? (q, n) => (n[1] * s > 0.3 && Math.hypot(q[0], q[2]) < 1.35 ? flat(C.puffer, noise(q[0] * 3 + 3, q[2] * 3) > 0.55 ? 0.35 : 0) : undefined) : undefined;
+        parts.push(tube(shoulder, elbow, look.patches ? 2.3 : 2, sleeve, red), tube(elbow, hand, look.patches ? 2 : 1.7, sleeve, red));
+      }
       else if (look.puffy) {
         const fold = (q, n, level) => (level > 0.7 && ((q[2] + 20) % 2.2) > 1.5 ? flat(C.steel, 0.4) : flat(C.black, Math.abs(((q[2] + 20) % 2.2) - 1.1) < 0.3 ? -0.35 : 0.08));
         parts.push(tube(shoulder, elbow, 2.5, sleeve, fold), tube(elbow, hand, 2.1, sleeve, fold));
@@ -543,11 +647,11 @@ window.sosaChiraq = (() => {
         const low = elbow.map((v, i) => mix(v, hand[i], 0.35));
         parts.push(tube(shoulder, elbow, 2.15, sleeve), tube(elbow, low, 1.9, sleeve), tube(low, hand, 1.45, look.skin, inked));
       } else {
-        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
+        parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.number && s > 0 ? (q, n) => (n[1] > 0.25 && signAt(['111', '..1', '.11', '..1', '111'], (q[0] + 0.9) / 0.6, (1.5 - q[2]) / 0.55) ? flat(C.neon, 0.15) : undefined) : look.cuffs ? (q) => (q[2] < -1.1 ? flat(look.cuffs, -0.1) : flat(C.taupe, (Math.floor(q[0] * 1.3 + 40) + Math.floor(q[2] * 1.3 + 40)) % 2 ? -0.12 : 0.1)) : look.trim ? (q) => (q[2] < -1.7 && noise(q[0] * 2.4, q[1] * 2.4) > 0.5 ? flat(C.black, 0.1) : undefined) : undefined));
         parts.push(tube(cuff, elbow, 1.6, look.skin, inked), tube(elbow, hand, 1.45, look.skin, inked));
       }
       parts.push(ball(hand, look.bare ? [1.4, 1.4, 1.5] : [1.7, 1.6, 1.7], look.skin));
-      if (look.watch && s < 0) parts.push(ball(hand.map((v, i) => mix(v, elbow[i], 0.32)), [1.9, 1.9, 1], C.gold));
+      if (look.watch && s < 0) parts.push(ball(hand.map((v, i) => mix(v, elbow[i], 0.32)), [1.9, 1.9, 1], look.watch === true ? C.gold : look.watch));
       if (hold && (s > 0 || TWO[hold])) parts.push(...weapon(TWO[hold] || hold, hand));
     }
 
@@ -577,12 +681,27 @@ window.sosaChiraq = (() => {
         for (let i = 0; i < count; i++) {
           const c = chance(i * 3 + ring * 50 + 4); const a = (i + ring * 0.5 + (c - 0.5) * 0.4) / count * TAU;
           const out = [Math.cos(a), Math.sin(a)];
+          if (look.tails && Math.abs(out[1]) > 0.72) continue;       // this hair is in the tails
           const face = clamp((out[0] - 0.5) / 0.4);                // short in front, so that the face can be seen
-          const wide = ring ? 3.9 + c * 0.8 : 5.2 + c * 1.7; const low = mix(-5.4 + c * 3 + ring * 1.2, (look.bangs ? -1 : 1.1) + c * 1.5, face);
+          const wide = ring ? 3.9 + c * 0.8 : look.tails ? 4.3 + c * 0.5 : 5.2 + c * 1.7; const low = mix((look.tails ? -3.4 : -5.4) + c * (look.tails ? 1.6 : 3) + ring * 1.2, (look.bangs ? -1 : 1.1) + c * 1.5, face);
           const mid = at(out[0] * (wide * 0.94) - 0.5, out[1] * (wide * 0.98), mix(3.4, low, 0.42));
           const color = (q, n) => flat(C.hair, (i % 3 === 0 ? 0.26 : i % 3 === 1 ? 0.08 : -0.04) - (n[0] * out[0] + n[1] * out[1] < 0.5 && n[2] < 0.7 ? 0.42 : 0));
           parts.push(tube(at(out[0] * 2 - 0.5, out[1] * 2.2, 4.4 - ring * 0.4), mid, 1.1, C.hair, color));
           parts.push(tube(mid, at(out[0] * wide * (1.04 + c * 0.1) - 0.5, out[1] * wide * (1.06 + c * 0.1), low), 0.95, C.hair, color));
+        }
+      }
+    }
+    if (look.tails) {
+      parts.push(ball(at(-1.3, 0, 0.4), [3.5, 4, 4.2], C.hair, (q, n) => (q[0] > 1.2 ? null : flat(C.hair, Math.floor(q[1] * 1.3 + 40) % 2 ? 0.05 : -0.15))));
+      // Two bunches tied on the sides, the ends stick out and fall down
+      for (const s of [-1, 1]) {
+        const knot = at(-0.9, s * 4.9, 2.6);
+        parts.push(tube(at(-0.8, s * 2.6, 3.4), knot, 1.7, C.hair), ball(knot, [1.3, 0.9, 1.3], C.black, () => flat(C.black, 0.3)));
+        for (let i = 0; i < 12; i++) {
+          const c = chance(i * 7 + s * 20 + 60); const a = i / 12 * TAU; const [x, y, z] = knot;
+          const mid = [x + Math.cos(a) * 1.7, y + s * (1.8 + c), z + 0.5 + Math.sin(a) * 1.3];
+          const color = () => flat(C.hair, i % 3 === 0 ? 0.26 : i % 3 === 1 ? 0.06 : -0.1);
+          parts.push(tube([x, y + s * 0.4, z], mid, 0.65, C.hair, color), tube(mid, [x + Math.cos(a) * 2.9, y + s * (2.5 + c * 2.4), z - 2.6 - c * 3 + Math.sin(a) * 1.2], 0.55, C.hair, color));
         }
       }
     }
@@ -2317,11 +2436,12 @@ window.sosaChiraq = (() => {
       middle(pen, 'CHOOSE YOUR OUTFIT', W / 2, under + 7, '#ffcf3f');
       const bottom = H - inset[2] - (tall ? Math.round(H * 0.21) : touch ? 38 : 30);
       const top = under + 18; const room = bottom - top;
-      // The chosen fit is big and turns around, the others wait on small cards in two rows of three.
+      // The chosen fit is big and turns around, the others wait on small cards.
       const fits = (w, h) => Math.max(1, Math.floor(Math.min(w / 22, h / 35) * 2) / 2);
-      const gap = 4; const wideW = Math.min(W - 16 - inset[1] - inset[3], 400);
-      const show = tall ? { w: Math.min(W - 12, 190), h: Math.round(room * 0.52) } : { w: Math.round(wideW * 0.36), h: room };
-      const cell = tall ? { w: Math.floor((show.w - gap * 2) / 3), h: Math.floor((room - show.h - gap * 2) / 2) } : { w: Math.floor((wideW - show.w - gap * 3) / 3), h: Math.floor((room - gap) / 2) };
+      const gap = 4; const wideW = Math.min(W - 12 - inset[1] - inset[3], 430);
+      const cols = tall ? 3 : Math.ceil(OUTFITS.length / 2); const rows = Math.ceil(OUTFITS.length / cols);
+      const show = tall ? { w: Math.min(W - 12, 190), h: Math.round(room * 0.42) } : { w: Math.round(wideW * 0.3), h: room };
+      const cell = tall ? { w: Math.floor((show.w - gap * 2) / 3), h: Math.floor((room - show.h - gap * rows) / rows) } : { w: Math.floor((wideW - show.w - gap * cols) / cols), h: Math.floor((room - gap * (rows - 1)) / rows) };
       show.x = Math.round(tall ? (W - show.w) / 2 : (W - wideW) / 2); show.y = top;
       const grid = tall ? { x: show.x, y: top + show.h + gap } : { x: show.x + show.w + gap, y: top };
       const o = OUTFITS[outfit]; const open = unlocked(outfit);
@@ -2333,7 +2453,7 @@ window.sosaChiraq = (() => {
       });
       const padlock = (x, y, color) => { pen.fillStyle = color; pen.fillRect(x + 1, y, 5, 1); pen.fillRect(x + 1, y, 1, 4); pen.fillRect(x + 5, y, 1, 4); pen.fillRect(x, y + 4, 7, 5); pen.fillStyle = '#0a0912'; pen.fillRect(x + 3, y + 6, 1, 2); };
       frameBox(show.x, show.y, show.w, show.h, o.color, 'rgb(18 16 30 / 0.85)');
-      const turn1 = calm ? 0 : side(Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
+      const turn1 = calm ? 0 : side(o.back ? since * 1.1 : Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
       const big = Math.min(4.5, fits(show.w - 4, show.h - 32)); const bw = Math.round(24 * big); const bh = Math.round(35 * big);
       const bx = Math.round(show.x + (show.w - bw) / 2); const by = show.y + Math.round((show.h - 26 - bh) / 2) + 2;
       const g = glow(Math.floor(bw / 2), o.color); pen.drawImage(g, Math.round(show.x + show.w / 2) - Math.floor(bw / 2), by + bh - Math.round(g.height * 0.62));
@@ -2345,7 +2465,7 @@ window.sosaChiraq = (() => {
         padlock(at, show.y + show.h - 16, '#ffcf3f'); write(pen, text, at + 10, show.y + show.h - 13, '#ffcf3f');
       }
       cards = OUTFITS.map((one, i) => {
-        const x = grid.x + (i % 3) * (cell.w + gap); const y = grid.y + Math.floor(i / 3) * (cell.h + gap); const on = i === outfit;
+        const x = grid.x + (i % cols) * (cell.w + gap); const y = grid.y + Math.floor(i / cols) * (cell.h + gap); const on = i === outfit;
         frameBox(x, y, cell.w, cell.h, on ? one.color : '#353946', on ? 'rgb(18 16 30 / 0.85)' : 'rgb(8 7 14 / 0.7)');
         const small = fits(cell.w - 4, cell.h - 14); const w = Math.round(24 * small); const h = Math.round(35 * small);
         pen.globalAlpha = on || !unlocked(i) ? 1 : 0.6;
@@ -2356,7 +2476,7 @@ window.sosaChiraq = (() => {
         middle(pen, text, x + cell.w / 2, y + cell.h - 9, on ? '#ffffff' : unlocked(i) ? '#7c8091' : '#c98a1c');
         return { x, y, w: cell.w, h: cell.h };
       });
-      cards.show = show;
+      cards.show = show; cards.cols = cols;
     }
 
     function wrap(text, size, room) {
@@ -2697,7 +2817,7 @@ window.sosaChiraq = (() => {
         return;
       }
       if (e.repeat) return;
-      if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) pick((outfit + 3) % OUTFITS.length); else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
+      if (state === 'choose') { if (go === 'left' || go === 'right') pick((outfit + (go === 'left' ? -1 : 1) + OUTFITS.length) % OUTFITS.length); else if (go) { const to = outfit + (go === 'up' ? -1 : 1) * cards.cols; if (OUTFITS[to]) pick(to); } else if (fires) play(); } else if (state === 'paused') { if (fires || e.code === 'KeyP') resume(); } else if (state === 'perks') { if (go === 'left' || go === 'right') { chosenPerk = (chosenPerk + (go === 'left' ? offers.length - 1 : 1)) % offers.length; sound.choose(); } else if (fires) takePerk(chosenPerk); } else if (state === 'dead' && fires) again();
     }
     function keyUp(e) {
       const go = KEYS[e.code] || KEYS[e.key];
