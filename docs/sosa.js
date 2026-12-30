@@ -68,16 +68,19 @@ window.sosaChiraq = (() => {
   */
   const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
   // How the Opps come, by seconds of the round
-  // The Opps grow for 10 minutes. speed: from the start to the end of it, lives: from which second they have one life more, for the snitches with which chance
-  const GROW = { over: 600, speed: { snitch: [27, 42], fein: [50, 60], police: [70, 80] }, police: 360, snitch: [[480, 0.6], [240, 0.3]] };
+  // The Opps grow for 7 minutes. speed: from the start to the end of it, lives: from which second they have one life more, for the snitches with which chance
+  const GROW = { over: 420, speed: { snitch: [27, 42], fein: [50, 60], police: [70, 80] }, police: 360, snitch: [[480, 0.6], [240, 0.3]] };
   const MOST = [8, 12, 16, 19, 22, 24, 26, 28];                                    // so many at once in every minute, new ones come when some are gone
   const most = (time) => { const m = Math.min(MOST.length - 1, time / 60); const i = Math.floor(m); return MOST[i] + ((MOST[i + 1] || MOST[i]) - MOST[i]) * (m - i); };
-  // Every minute has a wave and then a rest, in which the snitches come so many times slower.
-  const WAVE = { every: 60, rest: 15, slower: 5 };
-  const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest;
-  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.004);               // seconds between two of them
-  const squad = (time) => (time < 120 ? 1 : time < 360 ? 2 : time < 600 ? 3 : 4);                  // police in one arrival
-  const policeWait = (time) => Math.max(12, 21 - time * 0.01875);
+  // Every minute has a wave and then a rest, in which the snitches come so many times slower. After the calm first two minutes the rest is short.
+  const WAVE = { every: 60, calm: 120, rest: [15, 8], slower: [5, 2] };
+  const resting = (time) => time % WAVE.every >= WAVE.every - WAVE.rest[time < WAVE.calm ? 0 : 1];
+  // A good player must not be alone on the street: with fewer Opps than this the snitches come quickly, one every `wait` seconds. In a rest it is only a part of them.
+  const LEAST = { counts: [0, 0, 7, 11, 15, 17, 19, 20], wait: 0.3, rest: 0.6 };
+  const least = (time) => { if (time < WAVE.calm) return 0; const m = Math.min(LEAST.counts.length - 1, time / 60); const i = Math.floor(m); return Math.floor((LEAST.counts[i] + ((LEAST.counts[i + 1] || LEAST.counts[i]) - LEAST.counts[i]) * (m - i)) * (resting(time) ? LEAST.rest : 1)); };
+  const snitchWait = (time) => Math.max(0.55, 1.75 - time * 0.004 - Math.max(0, time - WAVE.calm) * 0.004);               // seconds between two of them
+  const squad = (time) => (time < 120 ? 1 : time < 270 ? 2 : time < 480 ? 3 : 4);                  // police in one arrival
+  const policeWait = (time) => Math.max(12, 21 - time * 0.025);
   const FEIN = { first: 15, every: 4 };                                            // first: second of the first one
   const feinWait = (level) => Math.max(4, 14 * 0.8 ** Math.floor(level / FEIN.every));      // seconds between two of them, shorter every so many levels
   // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes and more bats.
@@ -1449,10 +1452,11 @@ window.sosaChiraq = (() => {
       const rest = resting(time);
       if (clock.rest && !rest) clock.snitch = Math.min(clock.snitch, 0.3);         // the next wave starts right away
       clock.rest = rest;
+      if (opps.length < least(time)) clock.snitch = Math.min(clock.snitch, LEAST.wait);
       clock.snitch -= dt;
       if (clock.snitch <= 0) {
         if (opps.length < most(time)) enter('snitch');
-        clock.snitch = snitchWait(time) * between(0.7, 1.3) * (rest ? WAVE.slower : 1);
+        clock.snitch = snitchWait(time) * between(0.7, 1.3) * (rest ? WAVE.slower[time < WAVE.calm ? 0 : 1] : 1);
       }
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
