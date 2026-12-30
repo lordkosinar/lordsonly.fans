@@ -23,12 +23,12 @@ window.sosaChiraq = (() => {
     ak: { name: 'AK47', wait: 0.15, damage: 3, pellets: 1, spread: 0.05, speed: 540, reach: 280, ammo: 40, kick: 2 },
     ar15: { name: 'AR-15', wait: 0.095, damage: 2, pellets: 1, spread: 0.04, speed: 600, reach: 330, ammo: 60, kick: 1 },
     // An AK47 for short distances. walk: the player is so much faster with it
-    draco: { name: 'MICRO DRACO', wait: 0.15, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 40, kick: 2, walk: 1.05 },
+    draco: { name: 'MICRO DRACO', wait: 0.15, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 30, kick: 2, walk: 1.05 },
     // The Tec-9 kills a bit faster up close, the Uzi is more exact and reaches further.
     tec9: { name: 'TEC-9', wait: 0.085, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 70, kick: 1 },
     // Only with the skill Hitman: two of them, so twice as many shots from twice as much ammo
     tec9s: { name: 'DUAL TEC-9', wait: 0.0425, damage: 0.9, pellets: 1, spread: 0.13, speed: 470, reach: 160, ammo: 140, kick: 1 },
-    dracos: { name: 'DUAL DRACO', wait: 0.075, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 80, kick: 2, walk: 1.05 },
+    dracos: { name: 'DUAL DRACO', wait: 0.075, damage: 3, pellets: 1, spread: 0.08, speed: 500, reach: 160, ammo: 60, kick: 2, walk: 1.05 },
     // through: how many Opps one bullet goes through, behind: share of the damage for the next one behind the first
     spas: { name: 'SPAS12', wait: 0.45, damage: 2.2, pellets: 8, spread: 0.18, speed: 480, reach: 190, ammo: 12, kick: 5, through: 2, behind: 0.5 },
     deagle: { name: 'DEAGLE', wait: 0.6, damage: 5, pellets: 1, spread: 0.015, speed: 620, reach: 300, ammo: 14, kick: 4, through: Infinity },
@@ -101,8 +101,8 @@ window.sosaChiraq = (() => {
   const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
   const bats = (time) => HARDER.bats[0] + (HARDER.bats[1] - HARDER.bats[0]) * Math.min(1, Math.max(0, (time - HARDER.from) / HARDER.over));
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
-  // apart: seconds between two of them, they come from one place
-  const SWAT = { every: 150, apart: 0.3, count: (wave) => 1 + wave, life: 13, speed: 50 };
+  // warning: so many seconds before it their truck is heard. apart: seconds between two of them, they leave the truck one after another
+  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 1 + wave, life: 13, speed: 50 };
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, police: 2, swat: 4 };
@@ -1511,7 +1511,7 @@ window.sosaChiraq = (() => {
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, fein: FEIN.first, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, team: null };
+      clock = { snitch: 0.6, fein: FEIN.first, police: 20, quiet: 0, ways: 0, second: 1, grenade: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
       wave = 0; guest = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       marks.drawImage(street, 0, 0);
@@ -1617,11 +1617,15 @@ window.sosaChiraq = (() => {
       clock.quiet -= dt;
       if (clock.quiet <= 0) clock.police -= dt;
       clock.swat -= dt;
+      if (clock.swat <= SWAT.warning && !clock.warned) {
+        clock.warned = true; siren = SWAT.warning + 2; sound.truck();
+        float('SWAT INCOMING', hero.x - wide('SWAT INCOMING', 2) / 2, hero.y - 44, '#8fc4ff', 2);
+      }
       if (clock.swat <= 0) {
         wave++;
         clock.team = { left: SWAT.count(wave), at: gate(), next: 0 };
-        clock.swat += SWAT.every;
-        siren = 2.6; float('SWAT INCOMING', hero.x - wide('SWAT INCOMING', 2) / 2, hero.y - 44, '#8fc4ff', 2); sound.siren();
+        clock.swat += SWAT.every; clock.warned = false;
+        shake = Math.max(shake, 4); sound.siren();
       }
       if (clock.team && (clock.team.next -= dt) <= 0) {
         const team = clock.team; const [x, y] = team.at;
@@ -2691,6 +2695,33 @@ window.sosaChiraq = (() => {
       pick() { crack(2600, 0.05, 0.14, 'bandpass'); crack(3400, 0.05, 0.16, 'bandpass', 0.1); tone('triangle', 520, 780, 0.12, 0.12, 0.05); },
       heal() { [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.16, 0.13, i * 0.07)); },
       siren() { [0, 0.5].forEach((w) => { tone('sawtooth', 620, 1180, 0.25, 0.035, w); tone('sawtooth', 1180, 620, 0.25, 0.035, w + 0.25); }); },
+      // A heavy truck comes, sounds its horn, brakes with a squeal, lets the air out and the doors open. About as long as the warning.
+      truck() {
+        if (!audio || audio.state !== 'running') return;
+        crack(1000, 0.01, 0.001);                        // makes the noise when there is none yet
+        const now = audio.currentTime + 0.02; const all = audio.createGain(); all.connect(mixer); all.gain.value = 1;
+        const part = (from, points, cut, kind, make) => {
+          const gain = audio.createGain(); const filter = audio.createBiquadFilter(); filter.type = kind; filter.frequency.value = cut; if (kind === 'bandpass') filter.Q.value = 4;
+          gain.gain.setValueAtTime(0.0001, now + from);
+          for (const [at, level] of points) gain.gain.linearRampToValueAtTime(Math.max(0.0001, level), now + from + at);
+          const end = now + from + points[points.length - 1][0];
+          const node = make(now + from, end); node.connect(filter); filter.connect(gain); gain.connect(all);
+          node.start(now + from); node.stop(end + 0.05); node.onended = () => gain.disconnect();
+        };
+        const wave1 = (type, notes) => (from) => { const o = audio.createOscillator(); o.type = type; notes.forEach(([at, f], i) => (i ? o.frequency.linearRampToValueAtTime(f, from + at) : o.frequency.setValueAtTime(f, from))); return o; };
+        const noise1 = () => { const s = audio.createBufferSource(); s.buffer = hiss; s.loop = true; return s; };
+        // The motor goes up, changes down and stays running
+        for (const [type, k, level] of [['sawtooth', 1, 0.5], ['square', 1.51, 0.22], ['sawtooth', 2.02, 0.2]]) part(0, [[1.6, level], [2.6, level * 0.9], [3.2, level * 0.5], [4.9, level * 0.4], [5.6, 0]], 420, 'lowpass', wave1(type, [[0, 34 * k], [1.2, 62 * k], [1.4, 44 * k], [2.3, 58 * k], [3.3, 30 * k], [5.6, 28 * k]]));
+        part(0, [[1.8, 0.55], [2.8, 0.4], [3.4, 0.12], [5.2, 0]], 190, 'lowpass', noise1);
+        // Horn, two times
+        for (const [at, length] of [[0.5, 0.28], [0.95, 0.75]]) for (const f of [185, 233, 311]) part(at, [[0.04, 0.17], [length, 0.15], [length + 0.12, 0]], 1300, 'lowpass', wave1('sawtooth', [[0, f * 0.97], [0.08, f]]));
+        // Brakes, air, doors
+        part(2.5, [[0.15, 0.09], [0.7, 0.07], [0.95, 0]], 5000, 'lowpass', wave1('triangle', [[0, 2100], [0.9, 1650]]));
+        part(2.5, [[0.2, 0.2], [0.8, 0]], 2400, 'bandpass', noise1);
+        part(3.45, [[0.03, 0.4], [0.2, 0.22], [0.65, 0]], 3200, 'highpass', noise1);
+        for (const at of [4.25, 4.55]) { part(at, [[0.01, 0.8], [0.16, 0]], 420, 'lowpass', noise1); part(at, [[0.01, 0.35], [0.14, 0]], 1700, 'bandpass', noise1); part(at, [[0.01, 0.5], [0.18, 0]], 300, 'lowpass', wave1('sine', [[0, 120], [0.18, 48]])); }
+        setTimeout(() => all.disconnect(), 6500);
+      },
       no() { tone('square', 150, 110, 0.12, 0.06); },
       choose() { tone('square', 330, 440, 0.06, 0.05); },
       go() { crack(2600, 0.05, 0.2, 'bandpass'); crack(3600, 0.06, 0.24, 'bandpass', 0.12); },
