@@ -378,17 +378,18 @@ function playAgain(command) {
 }
 
 const gameJuelz = () => playGame('game juelz', 'juelz.js?v=1', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
-const gameSosa = () => playGame('game sosa', 'sosa.js?v=13', (settings) => window.sosaChiraq(settings), survived);
+const gameSosa = () => playGame('game sosa', 'sosa.js?v=14', (settings) => window.sosaChiraq(settings), survived);
 
 function survived(result) {
   if (!result) { print('game sosa', [line('You left before the Opps came.'), playAgain('game sosa')]); return; }
-  const { points, seconds, snitches, police, level, record, isRecord } = result;
+  const { points, seconds, snitches, feins, police, level, record, isRecord } = result;
   const number = (n) => n.toLocaleString('en-US');
   print('game sosa', [
     line('Sosa 2: Chiraq. Your best round:'),
     row('score', number(points)),
     row('survived', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`),
     row('snitches', number(snitches)),
+    row('feins', number(feins)),
     row('police', number(police)),
     row('level', number(level)),
     row('your record', isRecord ? `${number(record)}, new` : number(record)),
