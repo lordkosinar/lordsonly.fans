@@ -153,7 +153,7 @@ window.sosaChiraq = (() => {
     black: { text: 'STARTS WITH THE SKILL DARKER', skill: 'darker' },
     slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
     aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
-    pattern: { text: '10% MORE XP. ONLY THIS FIT FINDS THE VECTOR', exp: 1.1, drops: { vector: { opp: 0.03, street: 14 } } },
+    pattern: { text: '10% MORE XP AND AN EXTRA SMG DROP', exp: 1.1, drops: { vector: { opp: 0.03, street: 14 } } },
     religion: { text: 'STARTS WITH HITMAN. ANY 3 DRUGS MAKE HIM FULLY GEEKED OUT', skill: 'hitman', drugs: 3 },
   };
 
@@ -1495,7 +1495,7 @@ window.sosaChiraq = (() => {
     root.className = 'sosa';
     root.tabIndex = -1;
     root.setAttribute('role', 'application');
-    root.setAttribute('aria-label', 'Sosa 2: Chiraq. Arrows move, Space shoots, P pauses, Escape ends the game.');
+    root.setAttribute('aria-label', 'Sosa 2: Chiraq. Arrows move, Space shoots, P pauses, Escape goes back to the outfits.');
     const add = (tag, id) => { const e = document.createElement(tag); e.id = id; root.appendChild(e); return e; };
     const canvas = add('canvas', 'game-street');
     const fall = add('canvas', 'game-fall');
@@ -1505,7 +1505,7 @@ window.sosaChiraq = (() => {
     const close = add('button', 'game-close');
     close.type = 'button';
     close.textContent = '×';
-    close.setAttribute('aria-label', 'End the game');
+    close.setAttribute('aria-label', 'Back to the outfits, from there out of the game');
     document.documentElement.classList.add('playing');
     document.body.appendChild(root);
     const pen = canvas.getContext('2d');
@@ -3019,7 +3019,7 @@ window.sosaChiraq = (() => {
       if (state !== 'playing') return;
       state = 'paused'; letGo();
       hush();
-      say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape ends the game.');
+      say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape goes back to the outfits.');
     }
     function resume() {
       if (state !== 'paused') return;
@@ -3027,6 +3027,17 @@ window.sosaChiraq = (() => {
       wake();
     }
 
+    // The cross and Escape: out of a menu, out of a round to the outfits, and only from there out of the game.
+    function back() {
+      close.blur();                // otherwise Space would press it again
+      if (menu && menu.kind === 'pin' && !menu.busy) { menu = { ...menu, kind: 'name', text: menu.name, note: '' }; return; }
+      if (menu && !menu.must) { menu = null; return; }
+      if (state === 'arriving') { finish(); return; }
+      if (state === 'choose') { if (since > 0.45) finish(); return; }              // a double tap must not leave the game
+      if (state === 'playing' || state === 'paused' || state === 'perks') finishRound();
+      state = 'choose'; since = 0; siren = shake = flash = 0; letGo();
+      wake();
+    }
     function finish() {
       if (state === 'over') return;
       if (state === 'playing' || state === 'paused' || state === 'perks') finishRound();
@@ -3044,7 +3055,7 @@ window.sosaChiraq = (() => {
     function key(e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab') return;
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); if (menu && menu.kind === 'pin' && !menu.busy) menu = { ...menu, kind: 'name', text: menu.name, note: '' }; else if (menu && !menu.must) menu = null; else finish(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) back(); return; }
       if (e.target === close && (e.key === 'Enter' || e.key === ' ')) return;
       e.preventDefault();
       wake();
@@ -3138,7 +3149,7 @@ window.sosaChiraq = (() => {
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     getSelection()?.removeAllRanges();
     root.addEventListener('click', (e) => { e.stopPropagation(); wake(); });
-    close.addEventListener('click', finish);
+    close.addEventListener('click', back);
 
     resize();
     canvas.style.opacity = 0;
