@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const snitchWait = (time) => graph([[0, 1.75], [60, 1.4], [150, 0.55]], time);  // seconds between two of them
   const squad = (time) => (time < 120 ? 1 : time < 240 ? 2 : time < 420 ? 3 : 4);                  // police in one arrival
   const policeWait = (time) => Math.max(12, 21 - time * 0.025);
-  const FEIN = { first: 15, every: 4 };                                            // first: second of the first one
+  const FEIN = { first: 15, every: 4, gone: { share: 0.4, speed: 0.6 } };          // first: second of the first one, gone: this share of them staggers a lot and is so much slower
   const feinWait = (level) => Math.max(4, 14 * 0.8 ** Math.floor(level / FEIN.every));      // seconds between two of them, shorter every so many levels
   const BATS = [[45, 0], [45.1, 0.18], [120, 0.22], [300, 0.3], [600, 0.4]];      // share of the snitches with a bat
   const bats = (time) => graph(BATS, time);
@@ -601,12 +601,13 @@ window.sosaChiraq = (() => {
     { skin: C.skin, top: C.olive, cap: C.olive, pants: C.cargo, shoes: C.orange, long: true, chain: true },
     { skin: C.skin3, top: C.tee, cap: C.teal, pants: C.jeans, shoes: C.white },
   ];
+  // gone: the slow ones who stagger a lot
   // Thin, without a shirt and dirty. wild: hair to all sides, beard: its colour, bald, torn: trousers only under the knees
   const FEINS = [
     { skin: C.skin3, bare: 3, wild: C.wood, beard: C.wood, pants: C.cargo, torn: true },
-    { skin: C.skin, bare: 11, bald: true, beard: C.gray, pants: C.gray },
+    { skin: C.skin, bare: 11, bald: true, beard: C.gray, pants: C.gray, gone: true },
     { skin: C.skin2, bare: 23, wild: C.hair, pants: C.jeans, torn: true },
-    { skin: C.skin3, bare: 37, beanie: C.rust, beard: C.hair, pants: C.olive },
+    { skin: C.skin3, bare: 37, beanie: C.rust, beard: C.hair, pants: C.olive, gone: true },
     { skin: C.skin2, bare: 51, bald: true, pants: C.black, torn: true },
   ];
   /* Clothes of the gang members */
@@ -944,9 +945,9 @@ window.sosaChiraq = (() => {
   function oppPicture(kind, who, angle, foot, punch, armed = false) {
     const a = side(angle, 8);
     return once(`${kind}${who}${armed ? 'armed' : ''}/${a}/${punch ? `p${punch}` : foot}`, () => {
-      const slack = kind === 'fein' ? 0.6 : 0;
+      const gone = looks(kind, who).gone; const slack = kind === 'fein' ? (gone ? 1 : 0.6) : 0;
       // The feins stagger from side to side
-      const lean = slack && !punch ? Math.sin(foot / STEPS * TAU) * 0.13 : 0;
+      const lean = slack && !punch ? Math.sin(foot / STEPS * TAU) * (gone ? 0.24 : 0.13) : 0;
       return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack, tool: looks(kind, who).weapon || (armed ? (kind === 'snitch' ? 'bat' : 'baton') : null) }), { ...FRAME, yaw: a / 8 * TAU, lean });
     });
   }
@@ -2094,7 +2095,8 @@ window.sosaChiraq = (() => {
       const y1 = GROUNDS[ground1].doors ? 548 : 260;
       return hero.x > WORLD.w / 2 ? [-24, y1] : [WORLD.w + 24, y1];
     }
-    function enter(kind, at = gate(), who = Math.floor(Math.random() * LOOKS[kind].length)) {
+    function someFein() { const gone = Math.random() < FEIN.gone.share; return any(FEINS.map((_, i) => i).filter((i) => Boolean(FEINS[i].gone) === gone)); }
+    function enter(kind, at = gate(), who = kind === 'fein' ? someFein() : Math.floor(Math.random() * LOOKS[kind].length)) {
       const hard = graph(GROW.pace, time);
       const police = kind === 'police'; const swat = kind === 'swat'; const gang = kind === 'gang'; const [share, from] = swat ? [1, 0] : RATES.armed[kind] || [0, 0];
       // Their few lives can not grow by a tenth, so a part of them gets a whole one more. On average it is exact.
@@ -2103,7 +2105,7 @@ window.sosaChiraq = (() => {
       const runs = kind === 'snitch' && time >= clock.runners && Math.random() < graph(RUNNERS.share, time);
       opps.push({
         kind, who, runs, x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
-        speed: runs ? mix(...GROW.speed.police, hard) * RUNNERS.speed + between(-3, 3) : swat ? SWAT.speed + between(-3, 3) : mix(...GROW.speed[kind], hard) + (kind === 'snitch' ? between(-5, 7) : between(-3, 3)),
+        speed: runs ? mix(...GROW.speed.police, hard) * RUNNERS.speed + between(-3, 3) : swat ? SWAT.speed + between(-3, 3)  : mix(...GROW.speed[kind], hard) * (LOOKS[kind][who].gone ? FEIN.gone.speed : 1) + (kind === 'snitch' ? between(-5, 7) : between(-3, 3)),
         armed: gang ? LOOKS.gang[who].weapon === 'bat' : kind === 'snitch' ? Math.random() < bats(time) : time >= from && Math.random() < share, life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
     }
@@ -2656,7 +2658,7 @@ window.sosaChiraq = (() => {
             if (to) { const l = Math.hypot(to[0] - o.x, to[1] - o.y) || 1; tx = (to[0] - o.x) / l; ty = (to[1] - o.y) / l; }
           }
           // The feins stagger
-          if (o.kind === 'fein') { const s = Math.sin(o.sway * 2) * 0.55; [tx, ty] = [tx - ty * s, ty + tx * s]; }
+          if (o.kind === 'fein') { const gone = FEINS[o.who].gone; const s = Math.sin(gone ? o.sway * 0.9 : o.sway * 2) * (gone ? 0.95 : 0.55); [tx, ty] = [tx - ty * s, ty + tx * s]; }
           const v = o.speed * (o.hurt > 0 ? 0.35 : 1);
           o.x += tx * v * dt; o.y += ty * v * dt;
           o.angle += turn(o.angle, Math.atan2(ty, tx)) * Math.min(1, dt * 9);
@@ -2780,7 +2782,8 @@ window.sosaChiraq = (() => {
         at(shadow, o.x, o.y, 11, 6);
         const picture = oppPicture(o.kind, o.who, o.angle, Math.floor(o.step) % STEPS, o.punch > 0 ? (o.punch < 0.22 ? 1 : 2) : 0, o.armed);
         at(o.hurt > 0.04 ? tinted(picture, 'rgb(255 255 255 / 0.75)') : picture, o.x, o.y, FRAME.ox, FRAME.oy);
-        // Flies over the feins
+        // Dizzy bubbles and flies over the feins
+        if (o.kind === 'fein') for (const k1 of [0, 0.5]) { const k = (o.sway * 0.4 + k1) % 1; pen.fillStyle = k < 0.6 ? '#c79bff' : '#7550a4'; pen.fillRect(Math.round(o.x + Math.sin(o.sway * 2 + k1 * 7) * 5), Math.round(o.y - 32 - k * 11), k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1); }
         if (o.kind === 'fein') for (const k of [0, 2.1, 4.4]) { pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(o.x + Math.sin(o.sway * 2.3 + k) * 8), Math.round(o.y - 31 + Math.cos(o.sway * 3.1 + k * 1.7) * 6), 1, 1); }
         if (o.life < o.full) { pen.fillStyle = '#0a0912'; pen.fillRect(Math.round(o.x) - 7, Math.round(o.y) - 36, 14, 3); pen.fillStyle = o.kind === 'snitch' || o.kind === 'fein' || o.kind === 'gang' ? '#f0505a' : '#67b6ea'; pen.fillRect(Math.round(o.x) - 6, Math.round(o.y) - 35, Math.ceil(12 * clamp(o.life / o.full)), 1); }
       }]);
