@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 53;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 54;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -199,7 +199,7 @@ window.sosaChiraq = (() => {
   const WORLD = { w: 1120, h: 760 };
   // locked: only the command menu opens it for now, how it is won is not decided yet
   // crowd: a bigger map has so many times more Opps at once, and they come so many times faster. Police and SWAT stay the same
-  const MAPS = [{ id: 'oblock', name: 'O BLOCK', color: '#67b6ea' }, { id: 'downtown', name: 'DOWNTOWN', color: '#ff5fb0', locked: true }, { id: 'arena', name: 'MADHOUSE', color: '#ff4a55', locked: true, crowd: 1.2 }];
+  const MAPS = [{ id: 'oblock', name: 'O BLOCK', color: '#67b6ea' }, { id: 'downtown', name: 'DOWNTOWN', color: '#ff5fb0', locked: true }, { id: 'arena', name: 'MADHOUSE', color: '#ff4a55', locked: true, crowd: 1.2 }, { id: 'ballpark', name: 'WRIGLEY FIELD', short: 'WRIGLEY', color: '#5fc46a', locked: true }];
   const TILT = 0.68;               // how much we look from above: 0 from the side, 1.57 straight down
   const SQUASH = Math.sin(TILT);
 
@@ -996,7 +996,7 @@ window.sosaChiraq = (() => {
   /* ---------- Things on the street ---------- */
 
   // A wreck. Its front is on the +x side.
-  function wreck(paint, { burnt = false, flatTires = false, seed = 1, clean = false, taxi = false } = {}) {
+  function wreck(paint, { burnt = false, flatTires = false, seed = 1, clean = false, taxi = false, police = false } = {}) {
     const parts = [];
     const rusty = (q, level = 0) => {
       if (clean) return flat(paint, level);
@@ -1007,6 +1007,7 @@ window.sosaChiraq = (() => {
       const x = q[0]; const z = q[2];
       if (Math.abs(n[1]) > 0.7) {
         if (Math.hypot(Math.abs(x) - 22, z + 6) < 6.8) return flat(C.black, -0.3);
+        if (police && x > -21 && x < 13 && z > -4.4) return flat(burnt ? C.gray : C.pearl, [-12, 2].some((at) => Math.abs(x - at) < 0.5) ? -0.35 : z > 0 && z < 1.6 ? -0.5 : 0);
         if (taxi && Math.abs(z - 0.2) < 1.5 && Math.abs(x) < 30) return flat(Math.floor((x + 60) / 1.6) % 2 === (z > 0.2 ? 1 : 0) ? C.black : C.white);
         if ([-12, 2, 14].some((at) => Math.abs(x - at) < 0.5) && z > -4) return flat(paint, -0.35);
         if (Math.abs(z - 2.4) < 0.45) return flat(paint, -0.18);
@@ -1041,6 +1042,7 @@ window.sosaChiraq = (() => {
       if (!clean && ((i + seed) % 4 === 0 || burnt)) parts.push(box([x, y * 0.86, 2], [4, 2.4, 2.4], C.concrete));    // stands on a brick
       else parts.push(drum([x, y * 0.9, flatTires ? 4 : 4.8], flatTires ? 4.6 : 5.2, 1.9, C.black, (q, n) => (Math.abs(n[1]) > 0.7 && Math.hypot(q[0], q[2]) < 2.8 ? flat(C.gray, 0.1) : undefined), 1));
     });
+    if (police) parts.push(box([-2, 0, 24.4], [2.2, 9, 1.6], C.steel, (q) => (burnt ? flat(C.black) : flat(Math.abs(q[1]) < 1.5 ? C.white : q[1] < 0 ? C.puffer : C.denim, 0.3))));
     if (taxi) parts.push(box([-2, 0, 24.6], [2.4, 6, 1.9], C.cream, () => flat(C.cream, 0.4)));
     return parts;
   }
@@ -1179,6 +1181,31 @@ window.sosaChiraq = (() => {
     scorer: () => [box([0, 0, 6], [38, 5, 6], C.black, (q, n) => { if (n[1] < 0.7) return n[2] > 0.8 ? flat(C.wood, 0.1) : undefined; return Math.abs(q[2]) < 4 ? flat(C.lit1, Math.floor((q[0] + 60) / 4) % 3 ? -0.2 : 0.4) : undefined; }), ...[-24, 0, 24].map((x) => box([x, -1, 14.6], [4, 0.7, 2.8], C.steel, (q, n) => (n[1] > 0.7 ? flat(C.aqua, 0.3) : undefined)))],
     chairs: () => [-30, -18, -6, 6, 18, 30].flatMap((x) => [box([x, 0, 6], [4.4, 4, 0.9], C.puffer), box([x, 4, 11], [4.4, 0.8, 4.6], C.puffer), ...[-3, 3].map((k) => tube([x + k, 0, 0], [x + k, 0, 6], 0.6, C.steel))]),
   });
+  // Things of the ballpark. A net is a wall with holes in it
+  const net = (q) => (Math.floor(q[0] + 200) % 4 && Math.floor(q[2] + 200) % 4 ? null : flat(C.gray, 0.1));
+  Object.assign(MODELS, {
+    flood: () => [box([0, 0, 3], [6, 6, 3], C.concrete), tube([0, 0, 0], [0, 0, 104], 1.7, C.steel), ...[-1, 1].map((k) => tube([0, 0, 84], [k * 16, 0, 102], 0.9, C.steel)), box([0, 0, 112], [22, 1.6, 12], C.black, (q, n) => {
+      if (n[1] < 0.6) return undefined;
+      return Math.hypot((q[0] + 220) % 8.8 - 4.4, (q[2] + 120) % 8 - 4) < 3.4 ? flat(C.lit1, 0.6) : flat(C.steel, -0.1);
+    })],
+    dugout: () => [box([0, -11, 12], [50, 1.6, 12], C.navy, (q) => flat(C.navy, Math.floor((q[0] + 90) / 10) % 2 ? -0.05 : 0.08)), box([0, -3, 6], [44, 4, 1], C.wood), ...[-40, 0, 40].map((x) => box([x, -3, 3], [1, 3, 3], C.steel)), ...[-48, -16, 16, 48].map((x) => tube([x, 11, 0], [x, 11, 24], 1.1, C.steel)),
+      box([0, 0, 25], [52, 13, 1.8], C.polo, (q, n) => (n[1] > 0.7 ? flat(C.white, 0.1) : Math.abs(q[0]) > 50 || Math.abs(q[1]) > 11.4 ? flat(C.white, -0.1) : flat(C.polo, Math.floor((q[0] + 90) / 13) % 2 ? 0 : -0.12)))],
+    tarp: () => [tube([-38, 0, 9], [38, 0, 9], 9, C.white, (q) => (Math.abs(Math.abs(q[0]) - 24) < 2 ? flat(C.polo, 0.1) : flat(C.pearl, Math.floor((q[0] * 0.4 + Math.atan2(q[1], q[2]) * 6 + 90)) % 9 === 0 ? -0.35 : -0.12))), ...[-1, 1].map((k) => drum([k * 39, 0, 9], 10.6, 1.2, C.polo, undefined, 0))],
+    cage: () => [...[-26, 26].flatMap((x) => [tube([x, -9, 0], [x, -9, 38], 1, C.steel), tube([x, -9, 38], [x, 10, 38], 1, C.steel), tube([x, 10, 38], [x, 10, 0], 1, C.steel), drum([x, 10, 2.4], 2.6, 1, C.black, undefined, 0)]), tube([-26, -9, 38], [26, -9, 38], 1, C.steel), tube([-26, 10, 38], [26, 10, 38], 1, C.steel), box([0, -9, 19], [26, 0.6, 19], C.gray, net)],
+    screen: () => [...[-13, 13].map((x) => tube([x, 0, 0], [x, 0, x < 0 ? 16 : 28], 1.1, C.steel)), tube([-13, 0, 16], [0, 0, 16], 1.1, C.steel), tube([0, 0, 16], [0, 0, 28], 1.1, C.steel), tube([0, 0, 28], [13, 0, 28], 1.1, C.steel), box([0, 0, 14], [13, 0.5, 14], C.gray, (q) => (q[0] < 0 && q[2] > 2 ? null : net(q))), ...[-11, 11].map((x) => tube([x, -6, 0.8], [x, 6, 0.8], 0.9, C.steel))],
+    bats: () => [box([0, 0, 5], [13, 4, 5], C.black, (q, n) => (n[1] > 0.7 && Math.abs(q[2]) < 1 ? flat(C.puffer) : undefined)), ...[-10, -6, -2, 2, 6, 10].map((x, i) => tube([x, 0, 8], [x + (i % 3 - 1) * 0.8, -1, 22 + i % 2 * 2], 1.3, i % 3 ? C.wood : C.black, () => flat(i % 3 ? C.wood : C.black, 0.2)))],
+    cooler: () => [drum([0, 0, 8], 5, 7.6, C.orange, (q, n) => (n[2] < 0.5 && Math.abs(q[2]) < 2 ? flat(C.white, 0.1) : undefined)), drum([0, 0, 16.4], 5.4, 1.2, C.white), ball([9, 3, 1.6], [1.6, 1.6, 1.4], C.white), ball([-8, 5, 1.4], [1.6, 1.4, 1.2], C.white)],
+    balls: () => [drum([0, 0, 5], 5, 5, C.white), ...[[-2, -1], [2, 0], [0, 2.4], [0, -2.6]].map(([x, y]) => ball([x, y, 11], [2, 2, 2], C.tee)), ...[[9, 4], [-10, 2], [7, -5]].map(([x, y]) => ball([x, y, 1.8], [1.8, 1.8, 1.8], C.tee))],
+    // A row of seats torn out of the stands
+    seats: () => [-15, -5, 5, 15].flatMap((x, i) => [box([x, 0, 7], [4.2, 4.4, 0.9], C.polo, () => flat(C.polo, 0.1)), box([x, -4.4, 13], [4.2, 0.8, i === 2 ? 2.6 : 5.4], C.polo, (q) => flat(C.polo, Math.floor(q[2] + 20) % 3 ? 0.15 : -0.1))]).concat([-19, 0, 19].map((x) => box([x, -1, 3.6], [0.8, 3.6, 3.6], C.steel))),
+    sawhorse: () => [...[-18, 18].flatMap((x) => [tube([x, -5, 0], [x, 0, 17], 1, C.wood), tube([x, 5, 0], [x, 0, 17], 1, C.wood)]), box([0, 0, 16], [23, 1.2, 6.4], C.denim, (q, n) => (n[1] > 0.7 ? (Math.abs(q[2]) > 5.2 || Math.abs(q[0]) > 21.6 ? flat(C.white, 0.1) : FONT_POLICE(q) ? flat(C.white, 0.3) : flat(C.denim, -0.2)) : flat(C.white, 0)))],
+    tires: () => [[0, 0, 2.6], [1, 0.6, 7.6], [-0.6, 0, 12.6], [15, 4, 2.6]].flatMap(([x, y, z]) => [drum([x, y, z], 8, 2.3, C.black, (q, n) => (n[2] > 0.8 ? (Math.hypot(q[0], q[1]) < 3.8 ? flat(C.black, -0.6) : flat(C.black, 0.1)) : flat(C.black, Math.floor(Math.atan2(q[1], q[0]) * 6 + 40) % 2 ? 0.1 : -0.1)))]),
+  });
+  const FONT_POLICE = (q) => {
+    let at = Math.floor(q[0] + 10.5); const j = Math.floor((3.5 - q[2]) / 1.35);
+    for (const sign of 'POLICE') { const rows = FONT[sign]; if (at < rows[0].length + 1) return at >= 0 && rows[j]?.[at] === '1'; at -= rows[0].length + 1; }
+    return false;
+  };
   /*
     The white SUV of the perk, after the first Audi Q7, its front is on the +x side. Flat blocks can not have its curves,
     so it is a solid given by its outline: how high it is along its length, and how wide it is at each height.
@@ -1399,6 +1426,7 @@ window.sosaChiraq = (() => {
   const thing = (key, x, y, hw, hd, q = 0) => ({ key, make: MODELS[key], x, y, q, hw, hd });
   const cars = [[C.gold, { taxi: true }], [C.navy], [C.puffer], [C.pearl], [C.black], [C.plum], [C.teal]];
   const carAt = (i, x, y, q = 0) => ({ key: `car${i}`, make: () => wreck(cars[i][0], { clean: true, ...cars[i][1] }), x, y, q, hw: 35, hd: 14, z: 60 });
+  const copAt = (x, y, q = 0, burnt = false) => ({ key: burnt ? 'copburnt' : 'cop', make: () => wreck(burnt ? C.burnt : C.black, { police: true, clean: !burnt, burnt, seed: 4 }), x, y, q, hw: 35, hd: 14, z: 60, ...(burnt ? { flames: q % 2 ? [[0, 34, 1.5], [-3, 18, 1.2], [4, 8, 1]] : [[-20, 20, 1.2], [-3, 24, 1.7], [18, 14, 1.3]] } : {}) });
   const boxAt = (key, x, y, q = 0) => ({ key, make: MODELS[key], x, y, q, hw: 42, hd: 14, tall: key.startsWith('boxes') ? 72 : 40 });
   const OBLOCK = [
     // On the road and at its curbs
@@ -1452,13 +1480,32 @@ window.sosaChiraq = (() => {
     thing('column', 330, 866, 9, 9), thing('column', 470, 866, 9, 9), thing('column', 730, 866, 9, 9), thing('column', 870, 866, 9, 9), thing('rope', 440, 800, 20, 3), thing('rope', 500, 800, 20, 3), thing('table', 230, 850, 11, 11), thing('table', 270, 914, 11, 11), thing('table', 970, 850, 11, 11), thing('table', 930, 914, 11, 11), thing('trophy', 400, 936, 8, 6), thing('trophy', 800, 936, 8, 6), thing('merch', 1100, 846, 30, 8), thing('popcorn', 80, 850, 10, 8), thing('planter', 520, 938, 9, 9), thing('planter', 680, 938, 9, 9), thing('can', 700, 786, 5.5, 5.5), thing('canopen', 250, 786, 5.5, 5.5), thing('bags', 820, 790, 10, 6), thing('news', 960, 788, 13, 4),
     ...[120, 160, 200, 560, 600, 640, 1000, 1040, 1080].map((x) => thing('turnstile', x, 946, 3, 9)),
   ];
+  // Home is at (560, 640), the field opens to the north and the riot is all over it
+  const burning = (one, ...flames) => ({ ...one, flames });
+  const tiresAt = (x, y) => burning(thing('tires', x, y, 9, 8), [0, 14, 1.4], [-4, 10, 0.9], [5, 11, 1]);
+  const BALLPARK = [
+    // Floodlights
+    ...[[46, 206], [1074, 206], [268, 566], [852, 566], [414, 700], [706, 700]].map(([x, y]) => thing('flood', x, y, 6, 6)),
+    // The police lost the outfield
+    copAt(288, 268), copAt(716, 244, 2, true), copAt(884, 352, 1), burning(wreckAt(2, 428, 306, 2), [-16, 20, 1.3], [6, 24, 1.6]), copAt(120, 330, 3, true),
+    ...[[196, 214], [250, 214], [520, 300], [604, 286], [822, 214], [660, 352], [966, 270]].map(([x, y]) => thing('sawhorse', x, y, 22, 5)),
+    tiresAt(352, 408), tiresAt(778, 420), tiresAt(560, 372), tiresAt(1012, 372),
+    ...[[176, 262], [610, 204], [930, 214], [470, 470], [668, 468], [310, 520], [842, 494]].map(([x, y]) => thing('barrel', x, y, 6, 6)),
+    // Infield
+    thing('screen', 602, 520, 13, 5), thing('bats', 446, 652, 13, 4), thing('bats', 674, 652, 13, 4), thing('balls', 520, 508, 5, 5), thing('cooler', 470, 610, 5, 5), thing('cooler', 650, 610, 5, 5),
+    // Along the stands
+    thing('dugout', 352, 616, 52, 13), thing('dugout', 768, 616, 52, 13), thing('tarp', 176, 428, 39, 9), thing('cage', 950, 436, 27, 9), thing('balls', 906, 448, 5, 5), thing('bench', 86, 196, 13, 5), thing('bench', 1034, 196, 13, 5),
+    thing('seats', 238, 474, 19, 4), thing('seats', 892, 528, 19, 4), thing('seats', 506, 690, 19, 4), thing('seats', 388, 196, 19, 4), thing('seats', 1050, 330, 19, 4, 1),
+    thing('hotdog', 640, 682, 14, 8), thing('dumpster', 712, 186, 21, 12), thing('bags', 340, 186, 10, 6), thing('bags', 744, 520, 10, 6), thing('can', 460, 186, 5.5, 5.5), thing('canopen', 396, 546, 5.5, 5.5), thing('canopen', 1010, 210, 5.5, 5.5), thing('barrier', 500, 190, 22, 7), thing('cone', 536, 188, 3, 3), thing('cone', 230, 330, 3, 3), thing('cone', 800, 300, 3, 3),
+  ];
+  for (const p of BALLPARK) if (p.key === 'dugout') p.tall = 30; else if (p.key === 'cage') p.tall = 34;
   for (const p of ARENA) if (p.key === 'column') p.tall = 58; else if (p.key === 'bigball') p.tall = 50; else if (p.key === 'merch') p.tall = 38;
   // Canvas of the bigger ones: width, height and where the ground is
-  const ROOM = { column: [40, 90, 78], bigball: [64, 90, 74], merch: [84, 76, 62], scorer: [90, 50, 34], chairs: [84, 50, 34], shootout: [40, 84, 56] };
+  const ROOM = { column: [40, 90, 78], bigball: [64, 90, 74], merch: [84, 76, 62], scorer: [90, 50, 34], chairs: [84, 50, 34], shootout: [40, 84, 56], flood: [56, 114, 104], dugout: [116, 64, 44], tarp: [92, 50, 34], cage: [68, 66, 48], sawhorse: [58, 44, 30], copburnt: [96, 86, 54] };
   const TALL = new Set(['lamp', 'hoop', 'tree', 'signal', 'parksign', 'hotdog', 'neonpark', 'neonport', 'neonwash', 'neonbbq']);
   function propPicture(prop) {
     return once(`${prop.key}/${prop.q}`, () => {
-      const big = prop.key.startsWith('wreck') || prop.key.startsWith('car'); const long1 = prop.key.startsWith('box'); const tall = TALL.has(prop.key);
+      const big = prop.key.startsWith('wreck') || prop.key.startsWith('car') || prop.key.startsWith('cop'); const long1 = prop.key.startsWith('box'); const tall = TALL.has(prop.key);
       const [w, h, oy] = ROOM[prop.key] ? ROOM[prop.key] : prop.key === 'track' ? [170, 104, 94] : long1 ? [100, prop.tall + 74, prop.tall + 40] : big ? [96, 86, 86 * 0.62] : tall ? [prop.key.startsWith('neon') ? 90 : 64, 84, 72] : [64, 60, 60 * 0.62];
       const canvas = render(prop.make(), { w, h, ox: w / 2, oy: ['lamp', 'hoop', 'tree'].includes(prop.key) ? 66 : oy, yaw: prop.q * Math.PI / 2, dither: big || long1 });
       canvas.ox = w / 2; canvas.oy = ['lamp', 'hoop', 'tree'].includes(prop.key) ? 66 : oy;
@@ -1475,6 +1522,9 @@ window.sosaChiraq = (() => {
     // Corridors around the court, which has a way in from every side. inner: the stands, doors: ways out to the left and to the right
     { props: ARENA, alleys: [[300, 352], [848, 900]], exits: [[120, 200], [560, 640], [1000, 1080]], start: [600, 850], w: 1200, h: 1004, wall: 132, floor: 960, doors: [506, 590],
       inner: [[230, 330, 570, 440], [630, 330, 970, 440], [230, 440, 400, 506], [230, 570, 400, 640], [800, 440, 970, 506], [800, 570, 970, 640], [230, 640, 570, 770], [630, 640, 970, 770]] },
+    // Gates in the ivy, doors under the stands on both sides and tunnels through them. The stands go aslant, so they are made of thin steps
+    { props: BALLPARK, alleys: [[176, 228], [892, 944]], exits: [[170, 226], [480, 640], [894, 950]], start: [560, 596], doors: [220, 300],
+      inner: Array.from({ length: 30 }, (_, i) => 24 + i * 12).flatMap((a) => { const b = Math.min(a + 12, 386); return [[a, Math.min(b, 170)], [Math.max(a, 226), b]].filter(([c, d]) => d > c).flatMap(([c, d]) => { const y = (c + d) / 2 + 330; return [[c, y, d, 716], [1120 - d, y, 1120 - c, 716]]; }); }) },
   ];
   for (const g of GROUNDS) Object.assign(g, { w: g.w || WORLD.w, h: g.h || WORLD.h, wall: g.wall || WALL, floor: g.floor || 716, inner: g.inner || [] });
   // The walls between the gaps from left to right
@@ -1630,6 +1680,9 @@ window.sosaChiraq = (() => {
   GROUNDS[0].lamps = lampsOf(OBLOCK);
   GROUNDS[1].lamps = [...lampsOf(DOWNTOWN), [800, 318, 62, [110, 20, 160]], [262, 318, 60, [20, 100, 140]]];      // two of the cars have a light under them
 
+  // The floodlights are white and strong, everything that burns throws an orange light
+  GROUNDS[3].lamps = [...lampsOf(BALLPARK), ...BALLPARK.filter((p) => p.key === 'flood').flatMap((p) => [[p.x, p.y + 24, 170], [p.x, p.y + 24, 150, [26, 32, 42]]]), ...BALLPARK.filter((p) => p.flames).map((p) => [p.x, p.y, 78, [120, 52, 8]]), [560, 540, 230], [560, 540, 200, [22, 28, 38]], ...[180, 430, 690, 940].map((x) => [x, 250, 170]), [300, 430, 140], [820, 430, 140], [560, 60, 120]];
+
   /* ---------- Downtown ---------- */
 
   // flicker: a broken one, off: its color without light
@@ -1645,7 +1698,11 @@ window.sosaChiraq = (() => {
     { text: 'TEAM STORE', x: 498, y: 58, size: 5, color: '#ff3d4e' }, { text: 'PIZZA', x: 760, y: 66, size: 3, color: '#6cff7a' }, { text: 'WINGS', x: 936, y: 66, size: 3, color: '#ff5fb0', flicker: 4 }, { text: 'POPCORN', x: 1058, y: 66, size: 3, color: '#ffcf3f' },
     ...[['BAR 64', 276, '#c05aff'], ['TICKETS', 442, '#ffcf3f'], ['JERSEYS', 676, '#ff3d4e'], ['ICE CREAM', 838, '#3df0e0']].map(([text, x, color]) => ({ text, x, y: 706, size: 3, color, base: 770, flicker: text === 'BAR 64' ? 1 : 0 })),
   ];
-  for (const s of [...NEONS, ...SIGNS1]) { s.base = s.base || (SIGNS1.includes(s) ? 132 : WALL); s.w = wide(s.text, s.size); s.h = s.size * 5; s.light = rgb(s.color).map((v) => v * (s.size < 3 ? 0.12 : 0.55)); s.off = `rgb(${rgb(s.color).map((v) => Math.round(v * 0.28)).join(' ')})`; }
+  const SIGNS3 = [
+    { text: 'WRIGLEY FIELD', x: 267, y: 10, size: 3, color: '#ff3d4e' }, { text: 'RIOT', x: 304, y: 37, size: 5, color: '#ffcf3f', flicker: 3 }, { text: 'GAME CANCELED', x: 289, y: 70, size: 2, color: '#ff9d3b' },
+    { text: 'CHICAGO', x: 737, y: 10, size: 3, color: '#5aa2ff' }, { text: 'SOSA', x: 744, y: 37, size: 5, color: '#ff3d4e' }, { text: 'NO SNITCHING', x: 733, y: 70, size: 2, color: '#6cff7a', flicker: 1 },
+  ];
+  for (const s of [...NEONS, ...SIGNS1, ...SIGNS3]) { s.base = s.base || (SIGNS1.includes(s) ? 132 : WALL); s.w = wide(s.text, s.size); s.h = s.size * 5; s.light = rgb(s.color).map((v) => v * (s.size < 3 ? 0.12 : 0.55)); s.off = `rgb(${rgb(s.color).map((v) => Math.round(v * 0.28)).join(' ')})`; }
   // The bulbs around the board of the theatre run around
   const BOARD = { x: 488, y: 88, w: 156, h: 34 };
   const BULBS = []; for (let x = BOARD.x; x <= BOARD.x + BOARD.w; x += 6) BULBS.push([x, BOARD.y - 3], [x, BOARD.y + BOARD.h + 2]); for (let y = BOARD.y + 3; y < BOARD.y + BOARD.h; y += 6) BULBS.push([BOARD.x - 3, y], [BOARD.x + BOARD.w + 2, y]);
@@ -1823,6 +1880,99 @@ window.sosaChiraq = (() => {
   }
   // Ceiling lights over the corridors, two strong ones over the court
   GROUNDS[2].lamps = [...lampsOf(ARENA), ...[90, 260, 430, 600, 770, 940, 1110].flatMap((x) => [[x, 230, 120], [x, 868, 120]]), ...[400, 540, 680].flatMap((y) => [[120, y, 110], [1080, y, 110]]), [500, 540, 150], [700, 540, 150], [600, 385, 60], [600, 705, 60], [315, 540, 70], [885, 540, 70]];
+  /* ---------- The ballpark ---------- */
+
+  const turf = ramp('10281a 1a4024 265a30 37763c 55964c'); const clay = ramp('2b1a14 4a2b1e 70432b 935c3a b57c50'); const ivy = ramp('0c1f16 163621 23522d 37743a 5a9a4c'); const bleacher = ramp('0d211a 153528 1f4c38 2f6a4c'); const panelGreen = ramp('0c2118 12301f 1a4229 265a38'); const beam = Object.assign(ramp('8fa6c6 cfe0f4 ffffff ffffff'), { lit: true }); const screenBlue = Object.assign(ramp('0a0d1c 10162c 18213e'), { lit: true });
+  const BURNT = [...BALLPARK.filter((p) => p.flames).map((p) => [p.x, p.y, p.key === 'tires' ? 24 : 46]), [640, 410, 20], [210, 380, 26], [900, 250, 18], [480, 250, 16]];
+  const DONUTS = [[330, 340, 50], [800, 330, 56], [470, 380, 38]];
+  const BLEACHERS = 34;
+  // Somebody on almost every second seat. far: how deep in the stands, lane: along the row
+  function stands(far, lane, salt) {
+    const row = Math.floor(far / 8); const deep = far - row * 8; const i = ((lane % 7) + 7) % 7;
+    if (((lane % 66) + 66) % 66 < 7) return [tile, deep < 2 ? 0.7 : 0.35, 0];
+    if (deep < 2) return [tile, 0.2, 0];
+    const who = chance(row * 131 + Math.floor(lane / 7) * 17 + salt);
+    if (i < 1) return [bleacher, 0.05, 0];
+    if (who > 0.5) return deep < 4.6 ? [i > 1 && i < 6 ? [G.dirt, G.tan, G.brick][Math.floor(who * 100) % 3] : bleacher, 0.55, 0] : [[blaze.w, G.court, redPaint, G.yellow, G.roof][Math.floor(who * 1000) % 5], 0.5, 0];
+    return [bleacher, deep < 4.6 ? 0.85 : 0.5, 0];
+  }
+  function park(x, y, grain, patch) {
+    const g = GROUNDS[3]; const m = Math.min(x, 1119 - x); const right = x > 559; const dx = Math.abs(x - 560);
+    const walk = (level) => [G.walk, level + grain * 0.7 + (patch - 0.5) * 0.3 - (x % 28 === 0 || y % 27 === 0 ? 0.2 : 0), 0];
+    if (y < WALL) {
+      if (g.alleys.some(([a, b]) => x >= a && x < b)) return y < 30 ? [G.road, 0.3 + grain, 0] : y < 42 ? [y < 32 || y > 39 ? G.curb : bleacher, 0.6 - (x % 8 < 2 ? 0.4 : 0), 0] : g.alleys.some(([a, b]) => (x >= a && x < a + 3) || (x >= b - 3 && x < b)) ? [G.brick, 0.6, 0] : walk(0.12 + y * 0.0012);
+      // The scoreboard with its clock and flags
+      if (dx < 84 && y > 16 && y < 104) return dx > 81 || y < 19 || y > 101 ? [G.paint, 0.55, 0] : [panelGreen, 0.55 + grain * 0.5 - (x % 42 === 0 ? 0.15 : 0), 0];
+      const clock1 = Math.hypot(x - 560, y - 10); if (clock1 < 9) return clock1 > 7.4 ? [G.paint, 0.9, 0] : (Math.abs(x - 560) < 1 && y < 11 && y > 4) || (Math.abs(y - 10) < 1 && x >= 560 && x < 565) ? [dark, 0, 0] : [G.lit, 0.95, 0];
+      // Two video boards
+      if (Math.abs(m - 340) < 82 && y > 29 && y < 86) return Math.abs(m - 340) > 79 || y < 32 || y > 83 ? [dark, 0.8, 0] : [screenBlue, 0.45 + (y % 3 === 0 ? -0.35 : 0) + smooth(x * 0.05, y * 0.09) * 0.4, 0];
+      if (Math.abs(m - 340) < 82 && y > 5 && y <= 29) return [dark, 0.12, 0];
+      if (y < BLEACHERS) {
+        // Houses behind the wall, people watch from their roofs too
+        const n = Math.floor(x / 70); const u = x % 70; const top = 4 + Math.floor(chance(n + 40) * 9);
+        if (y < top) return u > 8 && u < 60 && y >= top - 3 && chance(Math.floor(x / 4) * 3) > 0.45 ? [G.roof, 0.9, 0] : [dark, 0.05 + (noise(x * 3, y * 5) > 0.985 ? 0.8 : 0), 0];
+        if (y < top + 2) return [G.curb, 0.4, 0];
+        if (u > 5 && u % 13 > 5 && (y - top) % 13 > 4 && y - top < 26) return chance(n * 9 + Math.floor(u / 13) + Math.floor((y - top) / 13) * 5) > 0.5 ? [G.lit, 0.65, 0] : [G.window, 0.5, 0];
+        return [n % 2 ? G.tan : G.brick, 0.32 + grain - (u < 2 ? 0.3 : 0), 0];
+      }
+      if (y < 112) return stands(111 - y, x, right ? 500 : 0);
+      if (y < 115) return [G.curb, y === 112 ? 0.95 : 0.5, 0];
+      if (y < 119) return (x + y) % 4 === 0 || (x - y + 400) % 4 === 0 ? [G.paint, 0.4, 0] : [dark, 0.1, 0];                 // the basket on the top of the wall
+      // Brick under the ivy
+      if (y > 148) return [ivy, 0.05 + grain, 0];
+      const leaves = smooth(x * 0.045 + 7, y * 0.05 + 40) + (noise(x >> 1, y >> 1) - 0.5) * 0.3 - (y > 142 ? 0.12 : 0);
+      if (leaves > 0.33) return [ivy, 0.42 + (noise(x, y) - 0.5) * 0.7 + (smooth(x * 0.2, y * 0.25) - 0.5) * 0.7, 0];
+      return [G.brick, 0.42 + grain - (y % 4 === 0 || (x + (y >> 2) % 2 * 4) % 8 === 0 ? 0.2 : 0), 0];
+    }
+    if (y >= 716) {
+      const gate1 = g.exits.some(([a, b]) => x >= a && x < b); if (gate1) return walk(0.36);
+      if (y < 722) return [G.brick, y < 718 ? 0.95 : 0.4, 0];
+      const u = x % 90; const v = y - 728;
+      if (u > 20 && u < 70 && v >= -2 && v < 18) return u > 21 && u < 69 && v >= 0 && v < 16 && (u - 21) % 8 < 6 && v % 8 < 6 ? [beam, 0.7 + (v % 8 < 3 ? 0.2 : 0), 0] : [dark, 0.1, 0];
+      return [G.roof, 0.4 + grain * 0.6, 0];
+    }
+    const door = y >= g.doors[0] && y < g.doors[1];
+    if (m < 24) return door ? walk(0.34) : m === 23 ? [G.curb, 0.85, 0] : m > 17 ? [G.brick, 0.45 + grain - (y % 5 === 0 ? 0.2 : 0), 0] : y < 344 ? stands(17 - m + 1, y, right ? 1500 : 1000) : stands(24 - m, y, 1200);
+    const deep = (y - 330 - m) / Math.SQRT2;
+    if (deep > 0) {
+      if (m >= 170 && m < 226) return m < 173 || m >= 223 ? [G.curb, 0.6, 0] : walk(deep < 5 ? 0.5 : 0.34);
+      if (deep < 2.5) return [G.curb, 0.9, 0];
+      if (deep < 9) return [G.brick, 0.6 + grain - (Math.floor((m + y) / 1.4) % 8 === 0 ? 0.25 : 0), 0];
+      if (Math.abs(m - 198) < 31) return [G.curb, 0.5, 0];
+      return stands(deep - 9, Math.floor((m + y) / Math.SQRT2), right ? 3000 : 2000);
+    }
+    // The field
+    const spot = Math.min(...BURNT.map(([a, b, r]) => (Math.hypot(x - a, (y - b) * 1.25) + (smooth(x * 0.14, y * 0.14) - 0.5) * 26) / r));
+    if (spot < 0.62) return [G.roof, 0.25 + grain * 2, 0];
+    if (spot < 1 && noise(x, y) > (spot - 0.62) * 2.4) return [clay, 0.08 + grain, 0];
+    const up = 640 - y; const worn = smooth(x * 0.3, y * 0.3);
+    const home = Math.hypot(x - 560, y - 640); const mound = Math.hypot(x - 560, y - 539); const square = dx + Math.abs(y - 534);
+    if (up > -1 && up < 3 && dx < 5) return [G.paint, 0.95, 0];
+    if (up <= -1 && up > -6 && dx < 5 + up) return [G.paint, 0.95, 0];
+    if ([[0, 428], [106, 534]].some(([a, b]) => Math.abs(dx - a) + Math.abs(y - b) < 7)) return [G.paint, 0.95, 0];
+    if (Math.abs(y - 537) < 2 && dx < 7) return [G.paint, 0.95, 0];
+    const box1 = dx > 9 && dx < 24 && Math.abs(up) < 17; if (box1 && (dx < 11 || dx > 21 || Math.abs(up) > 14) && worn > 0.25) return [G.paint, 0.75 + grain, 0];
+    const fair = up > 0 && dx <= up;
+    if (home > 26 && Math.abs(dx - up) < 1.6 && y > 176 && worn > 0.2) return [G.paint, 0.7 + grain, 0];
+    const track = Math.min(y - 152, m - 24, -deep, 716 - y) + (smooth(x * 0.09, y * 0.09) - 0.5) * 5;
+    const bare = home < 36 || mound < 19 || track < 25 || [430, 690].some((a) => Math.hypot(x - a, y - 676) < 10) || (square > 90 && square < 119) || (dx < 26 && Math.hypot(dx, y - 428) < 24) || Math.hypot(dx - 106, y - 534) < 26 || (up > 60 && dx < up + 12 && mound < 160 && square >= 90);
+    if (bare) return [clay, 0.5 + grain * 0.9 + (patch - 0.5) * 0.3 + (mound < 19 ? 0.12 - (mound > 17 ? 0.25 : 0) : 0) - (worn > 0.8 ? 0.12 : 0), 0];
+    // Tracks of the cars that ran around here
+    for (const [a, b, r] of DONUTS) { const d = Math.hypot(x - a, (y - b) * 1.15); if ((Math.abs(d - r) < 3 || Math.abs(d - r - 15) < 3) && smooth(x * 0.06 + a, y * 0.06) > 0.32 && (Math.floor(d * 2) + y) % 3) return [clay, 0.18 + grain, 0]; }
+    const check = (Math.floor((x + y) / 40) + Math.floor((x - y + 1120) / 40)) % 2;
+    if (!fair && smooth(x * 0.05 + 3, y * 0.05 + 70) > 0.74) return [clay, 0.35 + grain, 0];
+    return [turf, 0.38 + (check ? 0.17 : 0) + grain * 1.1 + (patch - 0.5) * 0.2 + (noise(x, y >> 1) > 0.95 ? 0.15 : 0), 0];
+  }
+  // Numbers on the wall, the scoreboard and paint on the grass
+  function parkText(pen) {
+    for (const [text, x] of [['355', 122], ['368', 300], ['400', 560], ['368', 822], ['353', 1000]]) middle(pen, text, x, 128, '#ffe27a', 2, '#1a2a14');
+    const chalk = '#e8f0dc'; const [left, step1] = [544, 11];
+    for (let i = 0; i < 9; i++) write(pen, String(i + 1), left + i * step1, 26, '#a9c8a4', 1, null);
+    [['OPPS', '000000000', chalk], ['CHIRAQ', '300642153', '#ffe27a']].forEach(([name, runs, color], j) => { write(pen, name, 484, 38 + j * 18, color, 2, null); [...runs].forEach((v, i) => write(pen, v, left - 1 + i * step1, 38 + j * 18, color, 2, null)); });
+    middle(pen, 'BALL 3   STRIKE 0   OUT 64', 560, 78, chalk, 1, null); middle(pen, 'O BLOCK VS OPPS', 560, 89, '#a9c8a4', 1, null);
+    pen.globalAlpha = 0.5; middle(pen, 'O BLOCK', 560, 226, '#f1f0f2', 6, null); middle(pen, 'CHIRAQ', 254, 366, '#ff4a55', 3, null); middle(pen, 'NO SNITCHING', 560, 698, '#ffe9c0', 2, null); pen.globalAlpha = 1;
+  }
+  Object.assign(GROUNDS[3], { point: park, signs: SIGNS3, reach: 45, shade: 0.68 });
   Object.assign(GROUNDS[1], { point: avenue, signs: NEONS, reach: 85, shade: 0.72 });
   Object.assign(GROUNDS[2], { point: hall, signs: SIGNS1, reach: 45, shade: 0.7 });
 
@@ -1927,7 +2077,7 @@ window.sosaChiraq = (() => {
         write(pen, s.text, s.x, s.y, s.color, s.size, null);
       }
     }
-    if (n === 2) {
+    if (n === 3) parkText(pen); else if (n === 2) {
       middle(pen, 'CHICAGO', 600, 625, '#ffd9d0', 2, null); middle(pen, 'NO SNITCHING', 600, 888, '#5a5562', 2, null);
     } else if (n) {
       middle(pen, 'TONIGHT', BOARD.x + BOARD.w / 2, BOARD.y + 5, '#a3142b', 2, null); middle(pen, 'SOSA LIVE', BOARD.x + BOARD.w / 2, BOARD.y + 19, '#1a1020', 2, null);
@@ -2197,7 +2347,7 @@ window.sosaChiraq = (() => {
       }
       let luck = Math.random() * places.reduce((sum, p) => sum + p[1], 0);
       for (const [at, share] of places) { luck -= share; if (luck <= 0) return at; }
-      const y1 = GROUNDS[ground1].doors ? 548 : 260;
+      const y1 = GROUNDS[ground1].doors ? (GROUNDS[ground1].doors[0] + GROUNDS[ground1].doors[1]) / 2 : 260;
       return hero.x > WORLD.w / 2 ? [-24, y1] : [WORLD.w + 24, y1];
     }
     function someFein() { const gone = Math.random() < FEIN.gone.share; return any(FEINS.map((_, i) => i).filter((i) => Boolean(FEINS[i].gone) === gone)); }
@@ -2963,6 +3113,17 @@ window.sosaChiraq = (() => {
         pen.globalAlpha = 1;
         if (p.key === 'signal') { const go = Math.floor(now / 7 + (p.y > 300 ? 0 : 1)) % 2; pen.fillStyle = go ? '#39ff7a' : '#ff3d4a'; pen.fillRect(p.x - 1, p.y + (go ? -39 : -48), 3, 3); pen.drawImage(glow(9, go ? '#39ff7a' : '#ff3d4a'), p.x - 9, p.y - (go ? 45 : 54)); }
         if (p.key === 'barrel') fire(p.x, p.y - 14, now);
+        if (p.flames) {
+          pen.drawImage(glow(38, '#ff7a1e'), p.x - 38, p.y - 42);
+          p.flames.forEach(([dx, up, size], i) => flame(p.x + dx, p.y - up, size, now + i * 3.7 + p.x));
+          for (let k = 0; k < 8; k++) {
+            const age = ((calm ? 1 : now) * 0.24 + k / 8 + p.x * 0.013) % 1; const size = Math.round(5 + age * 15);
+            pen.globalAlpha = Math.min(1, age * 5) * (1 - age) * 0.42; pen.fillStyle = k % 2 ? '#2a2731' : '#77717f'; pen.fillRect(Math.round(p.x + Math.sin(k * 2.3 + age * 4) * (2 + age * 9) + age * 12 - size / 2), Math.round(p.y - 26 - age * 62 - size / 2), size, Math.round(size * 0.75));
+          }
+          pen.globalAlpha = 1;
+        }
+        if (p.key === 'flood') { const y = p.y - 87; pen.drawImage(glow(44, '#dfe9ff'), p.x - 44, y - 33); pen.drawImage(glow(20, '#ffffff'), p.x - 20, y - 15); }
+        if (p.key === 'cop') { const on = calm ? 0 : Math.floor(now * 3 + p.x) % 2; const color = on ? '#ff3048' : '#3a7cff'; const side1 = p.q % 2 ? (on ? -6 : 6) : 0; pen.drawImage(glow(30, color), p.x - 30 + side1, p.y - 42); pen.fillStyle = color; pen.fillRect(p.x - 2 + side1, p.y - 21, 4, 3); }
       }]);
       for (const o of opps) if (near(o.x, o.y)) list.push([o.y, () => {
         at(shadow, o.x, o.y, 11, 6);
@@ -3057,10 +3218,30 @@ window.sosaChiraq = (() => {
       if (!calm && near(600, 540, 200)) for (const k of [0, 1]) { const light = glow(46, k ? '#ffe9b0' : '#ffffff'); pen.globalAlpha = 0.4; pen.drawImage(light, Math.round(600 + Math.sin(now * (0.5 + k * 0.17) + k * 2) * 130) - 46, Math.round(540 + Math.cos(now * (0.7 - k * 0.2) + k) * 50) - 34); }
       pen.globalAlpha = 1;
     }
+    // The crowd jumps with red flares in its hands, a police helicopter looks for somebody
+    const FANS = Array.from({ length: 70 }, (_, i) => { const x = 6 + chance(i * 3 + 1) * 1108; return [x, 44 + Math.floor(chance(i * 5 + 2) * 8) * 8, i]; }).filter(([x]) => { const m = Math.min(x, 1120 - x); return Math.abs(x - 560) > 90 && Math.abs(m - 340) > 88 && Math.abs(m - 202) > 34; });
+    const FLARES = [[388, 352], [668, 292], [960, 316], [146, 286], [520, 460], [772, 566]];
+    function parkLights(now, near) {
+      if (camera.y < TOP) for (const [x, y, i] of FANS) if (near(x, y)) {
+        const jump = calm ? 0 : Math.round(Math.abs(Math.sin(now * (3 + i % 3) + i)) * 3); const a = Math.round(x); const b = y - jump;
+        pen.fillStyle = ['#d1243a', '#e8e4ea', '#3a90d0', '#ffcf3f'][i % 4]; pen.fillRect(a - 2, b, 5, 4); pen.fillStyle = i % 3 ? '#7a4a33' : '#c98a66'; pen.fillRect(a - 1, b - 3, 3, 3); pen.fillRect(a + 3, b - 3, 1, 4);
+        if (i % 5 === 0) { pen.drawImage(glow(18, '#ff3040'), a - 14, b - 19); pen.fillStyle = Math.floor(now * 8 + i) % 2 ? '#ffd0c0' : '#ff5a4a'; pen.fillRect(a + 3, b - 7, 2, 3); }
+      }
+      // Flares that somebody threw on the grass
+      for (const [x, y] of FLARES) if (near(x, y)) {
+        const t = calm ? 0 : now; const r = Math.floor(t * 9 + x) % 3 ? 26 : 23; pen.drawImage(glow(r, '#ff3040'), x - r, y - Math.round(r * 0.75));
+        for (let k = 0; k < 6; k++) { const age = (t * 0.3 + k / 6) % 1; const size = Math.round(3 + age * 10); pen.globalAlpha = (1 - age) * 0.32; pen.fillStyle = '#e0566a'; pen.fillRect(Math.round(x + Math.sin(k * 2 + age * 4) * 5 + age * 9 - size / 2), Math.round(y - 3 - age * 38 - size / 2), size, Math.round(size * 0.7)); }
+        pen.globalAlpha = 1; pen.fillStyle = '#8a1424'; pen.fillRect(x - 1, y, 6, 2); pen.fillStyle = '#ffffff'; pen.fillRect(x - 3, y - 1, 3, 3);
+      }
+      if (calm) return;
+      const x = 560 + Math.sin(now * 0.23) * 400; const y = 390 + Math.cos(now * 0.31) * 170;
+      if (near(x, y, 80)) { pen.globalAlpha = 0.45; pen.drawImage(glow(64, '#cfe2ff'), Math.round(x) - 64, Math.round(y) - 48); pen.globalAlpha = 1; }
+    }
     // Everything that lives in Downtown: broken signs, running bulbs, steam from the road and the light of a train above
     function neon(now, near) {
       for (const s of GROUNDS[ground1].signs) if (s.flicker && !calm) { const k = (now + s.flicker) % 6.5; if ((k < 0.09 || (k > 0.2 && k < 0.42) || (k > 3 && k < 3.06)) && near(s.x + s.w / 2, s.y, 120)) write(pen, s.text, s.x, s.y, s.off, s.size, null); }
       if (ground1 === 2) { arenaLights(now, near); return; }
+      if (ground1 === 3) { parkLights(now, near); return; }
       if (camera.y < TOP) {
         const run = calm ? 0 : Math.floor(now * 5);
         BULBS.forEach(([x, y], i) => { const on = (Math.floor(i / 2) + run) % 3; pen.fillStyle = on ? '#fff0bd' : '#8a3a1a'; pen.fillRect(x - 1, y - 1, 3, 3); });
@@ -3376,7 +3557,7 @@ window.sosaChiraq = (() => {
     const menuButton = () => ({ x: 6 + inset[3], y: 6 + inset[0], w: 47, h: 15 });
     const ladderButton = () => { const b = menuButton(); return H > W ? { ...b, x: b.x + b.w + 5 } : { ...b, y: b.y + b.h + 4 }; };
     let mapAt = 0;
-    const mapText = () => `MAP: ${MAPS[ground1].name}`;
+    const mapText = () => `MAP: ${MAPS[ground1].short || MAPS[ground1].name}`;
     const mapButton = () => { const w = wide(mapText()) + 14; return { x: H > W ? Math.round((W - w) / 2) : W - w - 6 - inset[1], y: mapAt, w, h: 15 }; };
     function openMaps() { menu = { kind: 'maps', text: '', note: '', on: ground1 }; sound.choose(); }
     async function takeMap(i) {
@@ -3389,7 +3570,7 @@ window.sosaChiraq = (() => {
       if (menu === mine1) menu = null;
     }
     // A piece of the map with its things, painted once
-    const VIEWS = [[10, 66], [428, 28], [424, 470]];
+    const VIEWS = [[10, 66], [428, 28], [424, 470], [470, 14]];
     const mapView = (i, w, h) => GROUNDS[i].street && once(`view${i}/${w}x${h}`, () => {
       const big = sheet(w * 2, h * 2); const paint = big.getContext('2d'); const [x, y] = VIEWS[i]; paint.drawImage(GROUNDS[i].street, -x, -y);
       for (const p of [...GROUNDS[i].props].sort((a, b) => a.y - b.y)) if (p.x > x - 60 && p.x < x + w * 2 + 60 && p.y > y && p.y < y + h * 2 + 60) { const picture = propPicture(p); paint.drawImage(picture, p.x - x - picture.ox, p.y - y - Math.round(picture.oy)); }
@@ -3410,7 +3591,7 @@ window.sosaChiraq = (() => {
           pen.fillStyle = 'rgb(8 7 14 / 0.72)'; pen.fillRect(cx + 2, cy + 2, cw - 4, ch - 24);
           const by = cy + Math.round((ch - 24) / 2) - 10; padlock(Math.round(cx + cw / 2) - 3, by, '#ffcf3f'); middle(pen, 'LOCKED', cx + cw / 2, by + 14, '#ffcf3f');
         }
-        middle(pen, one.name, cx + cw / 2, cy + ch - 16, open ? (on ? '#ffffff' : '#a6aab8') : '#c98a1c', 2);
+        middle(pen, one.short && wide(one.name, 2) + 30 > cw ? one.short : one.name, cx + cw / 2, cy + ch - 16, open ? (on ? '#ffffff' : '#a6aab8') : '#c98a1c', 2);
         if (i === ground1) { pen.fillStyle = '#39ff7a'; pen.fillRect(cx + 7, cy + ch - 13, 5, 5); }
         menuKeys.push({ sign: `MAP${i}`, x: cx, y: cy, w: cw, h: ch });
       });
