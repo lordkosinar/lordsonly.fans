@@ -145,7 +145,7 @@ window.sosaChiraq = (() => {
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, gang: 2, police: 2, swat: 4 };
   const nextLevel = (level) => 8 + level * 4;
-  // share: how often a perk is offered compared with the others, from: the first level that offers it
+  // share: how often a perk is offered compared with the others, from: the first level that offers it, exp: the part of the experience from a kill of a friend
   const PERKS = {
     health: { name: 'MORE LIFE', text: '+10% HP UNTIL THE END OF THE ROUND', share: 19, more: 10, color: '#ff4a6a' },
     ammo: { name: 'UNLIMITED AMMO', tag: 'AMMO', text: '10 SECONDS. A GLOCK BECOMES A DUAL GLOCK', share: 17, seconds: 10, color: '#ffcf3f' },
@@ -153,7 +153,7 @@ window.sosaChiraq = (() => {
     boom: { name: 'EXPLOSIVE AMMO', tag: 'BOOM', text: '5 SECONDS. EVERY BULLET BLOWS UP', share: 15, seconds: 5, reach: 27, more: 1.5, color: '#ff7a2b' },
     vampire: { name: 'VAMPIRIC AMMO', tag: 'VAMPIRE', text: '20 SECONDS. YOUR DAMAGE HEALS YOU', share: 15, seconds: 20, heals: 2, color: '#ff4a55' },
     minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, from: 11, seconds: 10, slow: 0.7, color: '#c2c6d2' },
-    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
+    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, exp: 0.2, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS. SWAT STILL COMES', share: 3, seconds: 60, color: '#4a90ff' },
     feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '25 SECONDS. +30% DAMAGE TO THE POLICE AND SWAT', share: 4, seconds: 25, more: 0.3, color: '#f0a03a' },
@@ -2130,9 +2130,7 @@ window.sosaChiraq = (() => {
     function arm(kind, ammo) {
       const w = carried();
       if (w.weapon === kind) reload(ammo); else {
-        // The old one stays on the ground with what is left in it.
-        if (!bare()) drops.push({ kind: w.weapon, ammo: w.ammo, x: hero.x, y: hero.y, age: 0, life: 14 });
-        w.weapon = kind; w.ammo = ammo;
+        w.weapon = kind; w.ammo = ammo;                               // the old one is gone for good
       }
       hero.wait = Math.max(hero.wait, 0.15);
       const { name } = WEAPONS[inHand(kind)];
@@ -2143,7 +2141,7 @@ window.sosaChiraq = (() => {
       const item = state === 'playing' && swap();
       if (!item) return;
       drops = drops.filter((i) => i !== item);
-      arm(item.kind, item.ammo || full(item.kind));
+      arm(item.kind, full(item.kind));
     }
     // Only so many weapons and bullets lie around, and never two weapons on one place.
     const crowded = (kind) => (kind === 'mag' ? drops.filter((i) => i.kind === 'mag').length >= ON_GROUND.mags : isGun(kind) && drops.filter((i) => isGun(i.kind)).length >= ON_GROUND.guns);
@@ -2334,7 +2332,7 @@ window.sosaChiraq = (() => {
         if (item.kind === 'nuke') nuke();
         return;
       }
-      if (!WEAPONS[item.kind].throws) { arm(item.kind, item.ammo || full(item.kind)); return; }
+      if (!WEAPONS[item.kind].throws) { arm(item.kind, full(item.kind)); return; }
       hero.before = { weapon: hero.weapon, ammo: hero.ammo };
       hero.weapon = item.kind; hero.ammo = full(item.kind); hero.wait = 0.15;
       const { name } = WEAPONS[item.kind];
@@ -2450,7 +2448,7 @@ window.sosaChiraq = (() => {
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
       score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang' }[opp.kind] || 'police']++;
-      exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
+      exp += EXP[opp.kind] * (by === 'friend' ? PERKS.glo.exp : 1) * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
       combo.count++; combo.left = 2.2;
       const multi = Math.min(5, 1 + Math.floor(combo.count / 5));
       const points = POINTS[opp.kind] * multi;
