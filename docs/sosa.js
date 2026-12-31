@@ -47,7 +47,7 @@ window.sosaChiraq = (() => {
   // What the other things do, and what the player is told about them. drug: belongs to the drugs, all of them at once make the player fully geeked out.
   const EXTRAS = {
     potion: { name: 'POTION' },
-    pill: { name: 'PILL', drug: true, seconds: 20, more: 1.2, tell: 'Pill: you walk and shoot 20% faster for 20 seconds.' },
+    pill: { name: 'PILL', drug: true, seconds: 20, more: 1.1, tell: 'Pill: you walk and shoot 10% faster for 20 seconds.' },
     lean: { name: 'LEAN', drug: true, seconds: 10, slow: 0.6, heals: 10, tell: 'Lean: +10 health, and the Opps are 40% slower for 10 seconds.' },
     joint: { name: 'JOINT', drug: true, seconds: 10, tell: 'Joint: nothing can hurt you for 10 seconds.' },
     xanny: { name: 'XANNY BAR', tag: 'XANNY', drug: true, seconds: 12, steady: true, heals: 50, geeked: 75, tell: 'Xanny bar: it heals you slowly for 12 seconds.' },      // heals: health in all, geeked: with the skill Geeked Out, which does not make it longer
@@ -97,7 +97,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 49;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 50;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
