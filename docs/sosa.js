@@ -97,7 +97,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 48;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 49;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -148,7 +148,7 @@ window.sosaChiraq = (() => {
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, gang: 2, police: 2, swat: 4 };
   const nextLevel = (level) => 8 + level * 4;
-  // share: how often a perk is offered compared with the others, from: the first level that offers it, exp: the part of the experience from a kill of a friend
+  // share: how often a perk is offered compared with the others, from: the first level that offers it
   const PERKS = {
     health: { name: 'MORE LIFE', text: '+10% HP UNTIL THE END OF THE ROUND', share: 19, more: 10, color: '#ff4a6a' },
     ammo: { name: 'UNLIMITED AMMO', tag: 'AMMO', text: '10 SECONDS. A GLOCK BECOMES A DUAL GLOCK', share: 17, seconds: 10, color: '#ffcf3f' },
@@ -156,7 +156,7 @@ window.sosaChiraq = (() => {
     boom: { name: 'EXPLOSIVE AMMO', tag: 'BOOM', text: '5 SECONDS. EVERY BULLET BLOWS UP', share: 15, seconds: 5, reach: 27, more: 1.5, color: '#ff7a2b' },
     vampire: { name: 'VAMPIRIC AMMO', tag: 'VAMPIRE', text: '20 SECONDS. YOUR DAMAGE HEALS YOU', share: 15, seconds: 20, heals: 2, color: '#ff4a55' },
     minigun: { name: 'MINIGUN', tag: 'MINIGUN', text: '10 SECONDS. NO RELOAD, BUT YOU WALK 30% SLOWER', share: 13, from: 11, seconds: 10, slow: 0.7, color: '#c2c6d2' },
-    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, exp: 0.2, color: '#67b6ea' },
+    glo: { name: 'GLO GANG', tag: 'GLO GANG', text: '40 SECONDS. ANOTHER FIT FIGHTS WITH YOU', share: 13, seconds: 40, guns: { dual: { wait: 0.24, reach: 190, near: 120 }, shotgun: { wait: 1, reach: 125, near: 80 } }, health: 60, color: '#67b6ea' },
     audi: { name: 'AUDI', tag: 'AUDI', text: '10 SECONDS. RUN THEM OVER, THEN IT BLOWS UP', share: 5, seconds: 10, speed: 205, reach: 88, damage: 12, color: '#ffffff' },
     aezakmi: { name: 'AEZAKMI', tag: 'AEZAKMI', text: 'NO NEW POLICE FOR 60 SECONDS. SWAT STILL COMES', share: 3, seconds: 60, color: '#4a90ff' },
     feds: { name: 'HATE FEDS', tag: 'HATE FEDS', text: '25 SECONDS. +30% DAMAGE TO THE POLICE AND SWAT', share: 4, seconds: 25, more: 0.3, color: '#f0a03a' },
@@ -2451,7 +2451,8 @@ window.sosaChiraq = (() => {
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
       score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang' }[opp.kind] || 'police']++;
-      exp += EXP[opp.kind] * (by === 'friend' ? PERKS.glo.exp : 1) * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
+      // Only the last hit of the player himself gives experience, a kill of Glo Gang gives none.
+      if (by === 'hero') exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
       combo.count++; combo.left = 2.2;
       const multi = Math.min(5, 1 + Math.floor(combo.count / 5));
       const points = POINTS[opp.kind] * multi;
