@@ -98,14 +98,14 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 54;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 55;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
-    Arrows know only 8 directions, so they get help, the most of it up and down. The button on a phone needs no direction at all, it finds the nearest Opp on every side.
+    Arrows know only 8 directions, so they get help, the most of it up and down. The stick on a phone knows them all, so the player aims with it and gets only a little help.
     turns: how many pixels farther an Opp counts for every radian the player has to turn to him
   */
-  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34, turns: 45 }, button: { angle: Math.PI, upright: 0, beside: 0, turns: 12 } };
+  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34, turns: 45 }, stick: { angle: 0.3, upright: 0, beside: 14, turns: 45 } };
   const PACE = 0.177;              // pictures of a step for every pixel of the way, so that the feet do not slide
   // How the Opps come, by seconds of the round
   // First few and weak ones, from 1:00 more and faster, from 2:00 the first ones with more lives, after 3:00 most of them are hard to kill.
@@ -2555,7 +2555,7 @@ window.sosaChiraq = (() => {
     function aim() {
       let angle = hero.angle; let least = 1e9;
       const reach = (WEAPONS[gun()].reach || 150) * 0.97;
-      const help = touch ? AIM.button : AIM.keys;
+      const help = touch ? AIM.stick : AIM.keys;
       const cone = help.angle + help.upright * Math.abs(Math.sin(hero.angle));
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
@@ -2574,7 +2574,6 @@ window.sosaChiraq = (() => {
       const pace = hero.fast > 0 ? hero.rush : 1;
       hero.wait = Math.max(hero.wait, -0.016) + w.wait / pace;       // what the last frame was late counts, so the pace is exact
       const angle = aim();
-      if (touch && !hero.moving) hero.angle = angle;                // he stays turned to the one he shot at
       if (w.throws) {
         bombs.push({ kind, x: hero.x, y: hero.y, z: 18, vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed, vz: 62, age: 0 });
         // Always only one, unlimited ammo goes on with the weapon from before.
@@ -4000,7 +3999,7 @@ window.sosaChiraq = (() => {
 
     let shown = null;
     const say = (what) => { if (what !== shown) { shown = what; words.textContent = what; } };
-    const how = () => (touch ? 'The stick walks. Hold SHOOT, it aims by itself.' : 'Arrows move, Space shoots where you look. P pauses.');
+    const how = () => (touch ? 'The stick walks and aims. Hold SHOOT to shoot.' : 'Arrows move, Space shoots where you look. P pauses.');
 
     let before = performance.now();
     function loop(now) {
@@ -4015,7 +4014,7 @@ window.sosaChiraq = (() => {
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(loot ? (touch ? (W < 300 ? '' : 'Tap one card.') : 'Left and right arrows choose, Space takes one card.') : SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
-      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Tap THROW, it aims by itself.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
+      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Tap THROW, it flies where you look.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }
