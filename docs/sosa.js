@@ -97,12 +97,15 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
+  const VERSION = 48;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
-    Arrows know only 8 directions, so they get more help than the sticks, the most of it up and down. sight: the right stick, stick: a tap on it.
+    Arrows know only 8 directions, so they get help, the most of it up and down. The button on a phone needs no direction at all, it finds the nearest Opp on every side.
+    turns: how many pixels farther an Opp counts for every radian the player has to turn to him
   */
-  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34 }, stick: { angle: 0.5, upright: 0.15, beside: 20 }, sight: { angle: 0.32, upright: 0.1, beside: 16 } };
+  const AIM = { keys: { angle: 0.7, upright: 0.3, beside: 34, turns: 45 }, button: { angle: Math.PI, upright: 0, beside: 0, turns: 12 } };
+  const PACE = 0.177;              // pictures of a step for every pixel of the way, so that the feet do not slide
   // How the Opps come, by seconds of the round
   // First few and weak ones, from 1:00 more and faster, from 2:00 the first ones with more lives, after 3:00 most of them are hard to kill.
   // Every curve is a list of [second, value], between them it goes evenly.
@@ -691,7 +694,7 @@ window.sosaChiraq = (() => {
     pose.walk: 0 to 1, one round of steps. pose.hold: a weapon in the hands. pose.punch: 0 to 1, how far the fist is.
     pose.slack: arms hang and the head is down.
   */
-  function person(look, { walk = null, hold = null, tool = null, punch = 0, slack = 0, fine = false } = {}) {
+  function person(look, { walk = null, hold = null, tool = null, punch = 0, slack = 0, fine = false, stride = 4.2 } = {}) {
     const parts = [];
     const swing = walk === null ? 0 : Math.sin(walk * TAU);
     const bob = walk === null ? 0 : Math.abs(Math.cos(walk * TAU)) * 0.7;
@@ -699,7 +702,7 @@ window.sosaChiraq = (() => {
     // Mud and soot on the skin
     const dirty = look.bare ? (q) => { const d = noise(q[1] * 0.8 + look.bare, q[2] * 0.8 + q[0] * 0.5 + look.bare); return d > 0.66 ? flat(C.wood, -0.25) : d > 0.56 ? flat(look.skin, -0.28) : undefined; } : undefined;
     for (const s of [-1, 1]) {
-      const go = swing * s * 4.2; const up = walk === null ? 0 : Math.max(0, Math.cos(walk * TAU) * s) * 2.2;
+      const go = swing * s * stride; const up = walk === null ? 0 : Math.max(0, Math.cos(walk * TAU) * s) * 2.2;
       const hip = [0, s * 2.4, 11.2]; const knee = [go * 0.55 + 0.7, s * (walk === null ? 3 : 2.7), 6.4 + up * 0.6]; const foot = [go, s * (walk === null ? 3.5 : 2.8), 2 + up];
       const cloth = look.cargo ? (q, n) => {
         if (n[1] * s > 0.45 && q[2] > -2.2 && q[2] < 1.6) return flat(look.pants, Math.abs(q[2] - 0.9) < 0.35 || q[2] < -1.8 ? -0.25 : 0.08);
@@ -969,7 +972,7 @@ window.sosaChiraq = (() => {
 
   function heroPicture(outfit, angle, foot, hold) {
     const a = side(angle, 16);
-    return once(`hero${outfit}/${a}/${foot}/${hold}`, () => render(person(OUTFITS[outfit], { walk: foot < 0 ? null : foot / STEPS, hold }), { ...FRAME, yaw: a / 16 * TAU }));
+    return once(`hero${outfit}/${a}/${foot}/${hold}`, () => render(person(OUTFITS[outfit], { walk: foot < 0 ? null : foot / STEPS, hold, stride: 6.7 }), { ...FRAME, yaw: a / 16 * TAU }));
   }
   const LOOKS = { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS, gang: CREW };
   const looks = (kind, who) => LOOKS[kind][who];
@@ -1566,7 +1569,7 @@ window.sosaChiraq = (() => {
   + 'N 1001 1101 1011 1001 1001|O 111 101 101 101 111|P 110 101 110 100 100|Q 1110 1010 1010 1110 0011|R 110 101 110 101 101|S 111 100 111 001 111|T 111 010 010 010 010|'
   + 'U 101 101 101 101 111|V 101 101 101 101 010|W 10001 10001 10101 11011 10001|X 101 101 010 101 101|Y 101 101 010 010 010|Z 111 001 010 100 111|'
   + '0 111 101 101 101 111|1 01 11 01 01 01|2 110 001 010 100 111|3 110 001 010 001 110|4 101 101 111 001 001|5 111 100 110 001 110|6 011 100 111 101 111|'
-  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|> 100 010 001 010 100|_ 000 000 000 000 111|% 101 001 010 100 101')
+  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|> 100 010 001 010 100|_ 000 000 000 000 111|% 101 001 010 100 101|@ 01110 10001 10111 10110 01111')
     .split('|').forEach((s) => { const [sign, ...rows] = s.split(' '); FONT[sign] = rows; });
   const wide = (text, size = 1) => [...text].reduce((w, s) => w + (FONT[s] ? FONT[s][0].length + 1 : 3) * size, -size);
   function write(pen, text, x, y, color, size = 1, shadow = '#0a0912') {
@@ -2088,11 +2091,10 @@ window.sosaChiraq = (() => {
     const held = new Set();
     let firing = false;
     const stick = { id: null, dx: 0, dy: 0 };      // it stays in its place, only the knob moves
-    const sight = { id: null, dx: 0, dy: 0, moved: false, at: 0 };      // the right one turns the hero and shoots
-    let tapped = false;            // or the direction of one shot
+    const sight = { id: null };    // the button on the right shoots as long as a finger holds it
+    let tapped = false;            // a press that has not made its shot yet
     let trigger = null;            // the pressed button of a mouse
-    const aiming = () => sight.id !== null && Math.hypot(sight.dx, sight.dy) > 0.35;
-    function letGo() { for (const s of [stick, sight]) { s.id = null; s.dx = s.dy = 0; } held.clear(); firing = tapped = false; trigger = null; }
+    function letGo() { stick.id = sight.id = null; stick.dx = stick.dy = 0; held.clear(); firing = tapped = false; trigger = null; }
 
     const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
     function wish() {
@@ -2389,7 +2391,7 @@ window.sosaChiraq = (() => {
     function aim() {
       let angle = hero.angle; let least = 1e9;
       const reach = (WEAPONS[gun()].reach || 150) * 0.97;
-      const help = !touch ? AIM.keys : aiming() ? AIM.sight : AIM.stick;
+      const help = touch ? AIM.button : AIM.keys;
       const cone = help.angle + help.upright * Math.abs(Math.sin(hero.angle));
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
@@ -2397,7 +2399,7 @@ window.sosaChiraq = (() => {
         const a = Math.atan2(dy, dx); const off = Math.abs(turn(hero.angle, a));
         // Close ones stand far to the side even when they are nearly in front, so they count by pixels too.
         if (off > cone && !(off < 1.4 && Math.sin(off) * d < help.beside)) continue;
-        const cost = d + off * 45 - (o === hero.target ? 18 : 0);      // stays with the same one for a while
+        const cost = d + off * help.turns - (o === hero.target ? 18 : 0);      // stays with the same one for a while
         if (cost < least && free(hero.x, hero.y, o.x, o.y) === 1) { least = cost; angle = a; hero.next = o; }
       }
       hero.target = least < 1e9 ? hero.next : null;
@@ -2408,6 +2410,7 @@ window.sosaChiraq = (() => {
       const pace = hero.fast > 0 ? EXTRAS.pill.more : 1;
       hero.wait = Math.max(hero.wait, -0.016) + w.wait / pace;       // what the last frame was late counts, so the pace is exact
       const angle = aim();
+      if (touch && !hero.moving) hero.angle = angle;                // he stays turned to the one he shot at
       if (w.throws) {
         bombs.push({ kind, x: hero.x, y: hero.y, z: 18, vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed, vz: 62, age: 0 });
         // Always only one, unlimited ammo goes on with the weapon from before.
@@ -2741,7 +2744,7 @@ window.sosaChiraq = (() => {
       if (go) {
         const l = Math.hypot(...go) || 1;
         const v = walking() * dt; f.x += go[0] / l * v; f.y += go[1] / l * v;
-        f.angle = Math.atan2(go[1], go[0]); f.step = (f.step + dt * 11) % STEPS;
+        f.angle = Math.atan2(go[1], go[0]); f.step = (f.step + v * PACE) % STEPS;
       }
       if (target) { const a = Math.atan2(target.y - f.y, target.x - f.x); f.shot = a; f.look = 0.3; if (f.wait <= 0 && near < w.reach) { f.wait = w.wait; fireFrom(f, f.gun, a, 'friend'); } }
       f.x = clamp(f.x, 9, WORLD.w - 9); f.y = clamp(f.y, TOP + 6, FLOOR - 4);
@@ -2764,11 +2767,11 @@ window.sosaChiraq = (() => {
           hero.leap -= dt;
           if (hero.leap > 0.4) { hero.x += hero.jump[0] * dt; hero.y += hero.jump[1] * dt; }
         } else if (hero.moving) {
-          if (!aiming()) hero.angle = Math.atan2(y, x);
+          hero.angle = Math.atan2(y, x);
           const v = walking() * (hero.fast > 0 ? EXTRAS.pill.more : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
           hero.x += x * v * dt; hero.y += y * v * dt;
           // Backwards when he shoots behind himself
-          hero.step = (hero.step + dt * 11 * (aiming() && x * sight.dx + y * sight.dy < 0 ? -1 : 1) + STEPS) % STEPS;
+          hero.step = (hero.step + dt * v * Math.min(1, l) * PACE * (hero.look > 0 && x * Math.cos(hero.shot) + y * Math.sin(hero.shot) < 0 ? -1 : 1) + STEPS) % STEPS;
         }
         hero.x = clamp(hero.x, 9, WORLD.w - 9); hero.y = clamp(hero.y, TOP + 6, FLOOR - 4);
         push(hero, 6);
@@ -2784,10 +2787,9 @@ window.sosaChiraq = (() => {
         if (hero.car <= 0) {
           // The time of the weapons stands still in the car.
           hero.ammoLeft -= dt; hero.boom -= dt; hero.vampire -= dt; hero.feds -= dt; hero.mini -= dt;
-          if (aiming()) hero.angle = Math.atan2(sight.dy, sight.dx);
-          // The only throwable flies when the finger lets go, so there is time to aim.
-          const holds = aiming() && !WEAPONS[gun()].throws;
-          if (hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0) { if (tapped) [hero.angle] = tapped; shoot(); tapped = false; }
+          // A throwable needs its own press, so that it does not fly away from under a finger that holds the button.
+          const holds = sight.id !== null && !WEAPONS[gun()].throws;
+          if (hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0) { shoot(); tapped = false; }
         }
         for (const f of friends) help(f, dt);
       }
@@ -2885,7 +2887,9 @@ window.sosaChiraq = (() => {
       floats = floats.filter((f) => f.age < 0.95);
 
       const cx = clamp(hero.x - W / 2, 0, Math.max(0, WORLD.w - W)); const cy = clamp(hero.y - 10 - H / 2, 0, Math.max(0, WORLD.h - H));
-      camera.x += (cx - camera.x) * Math.min(1, dt * 9); camera.y += (cy - camera.y) * Math.min(1, dt * 9);
+      // On a phone it holds on to him, otherwise he slides over the screen for a while after every stop.
+      const follows = touch && hero.car <= 0 ? 1 : Math.min(1, dt * 9);
+      camera.x += (cx - camera.x) * follows; camera.y += (cy - camera.y) * follows;
       if (state === 'playing' && exp >= nextLevel(level) && hero.leap <= 0 && hero.shocks < GEEKED_OUT.after - 0.9) levelUp();
     }
 
@@ -3076,12 +3080,6 @@ window.sosaChiraq = (() => {
       if (hero.vampire > 0) pen.drawImage(glow(24, '#ff2a3d'), x - 24, y - 30);
       if (hero.belly > 0) pen.drawImage(glow(24, BELLY.color), x - 24, y - 30);
       if (hero.boom > 0) pen.drawImage(glow(24, '#ff8a2b'), x - 24, y - 30);
-      if (touch && aiming()) {
-        // Dots show where he aims.
-        pen.fillStyle = '#f0505a';
-        for (let i = 0; i < 6; i++) { pen.globalAlpha = 0.75 - i * 0.11; pen.fillRect(Math.round(x + sight.dx / Math.hypot(sight.dx, sight.dy) * (26 + i * 9)), Math.round(y - 12 + sight.dy / Math.hypot(sight.dx, sight.dy) * (26 + i * 9)), 2, 2); }
-        pen.globalAlpha = 1;
-      }
       drawMan(hero, outfit, gun(), hero.leap > 0.4 ? Math.sin((0.9 - hero.leap) / 0.5 * Math.PI) * 22 : 0);
     }
     function drawMan(who, fit, kind, high = 0) {
@@ -3204,10 +3202,9 @@ window.sosaChiraq = (() => {
       const g = home(1); const down = sight.id !== null; const drives = hero.car > 0;
       pen.globalAlpha = drives ? 0.2 : down ? 0.8 : 0.55;
       pen.drawImage(discPicture(STICK, ['rgb(48 10 20 / 0.55)', 'rgb(80 20 34 / 0.55)', '#f0505a']), g.x - STICK, g.y - STICK);
-      const kx = Math.round(g.x + sight.dx * 20); const ky = Math.round(g.y + sight.dy * 20);
       pen.globalAlpha = drives ? 0.2 : down ? 1 : 0.8;
-      pen.drawImage(discPicture(14, aiming() ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), kx - 14, ky - 14);
-      if (!drives) middle(pen, WEAPONS[gun()].throws ? 'THROW' : 'SHOOT', kx + 1, ky - 2, '#ffffff');
+      pen.drawImage(discPicture(22, down ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), g.x - 22, g.y - 22);
+      if (!drives) middle(pen, WEAPONS[gun()].throws ? 'THROW' : 'SHOOT', g.x + 1, g.y - 2, '#ffffff');
       pen.globalAlpha = 1;
       const other = swap();
       if (other) { const b = takeButton(); frameBox(b.x, b.y, b.w, b.h, '#ffcf3f', 'rgb(60 44 10 / 0.9)'); middle(pen, `TAKE ${WEAPONS[inHand(other.kind)].name}`, b.x + b.w / 2, b.y + 9, '#ffffff'); }
@@ -3245,8 +3242,12 @@ window.sosaChiraq = (() => {
       const b3 = mapButton(); frameBox(b3.x, b3.y, b3.w, b3.h, MAPS[ground1].color, 'rgb(8 7 14 / 0.7)'); middle(pen, mapText(), b3.x + b3.w / 2, b3.y + 5, MAPS[ground1].color);
       frameBox(b1.x, b1.y, b1.w, b1.h, '#353946', 'rgb(8 7 14 / 0.7)'); middle(pen, 'COMMANDS', b1.x + b1.w / 2, b1.y + 5, '#a6aab8');
       if (ladder) { const b2 = ladderButton(); frameBox(b2.x, b2.y, b2.w, b2.h, '#c98a1c', 'rgb(8 7 14 / 0.7)'); middle(pen, 'LADDER', b2.x + b2.w / 2, b2.y + 5, '#ffcf3f'); }
+      credits().forEach((line, i, all) => middle(pen, line, W / 2, H - inset[2] - lift() - (all.length - i) * 8, i === all.length - 1 && all.length > 1 ? '#ffcf3f' : '#a6aab8'));
       if (menu) menuBox();
     }
+    const lift = () => (touch ? 2 : 17);                // the hints for the keys are under it
+    // Who made it and which version it is, in one line where it fits
+    const credits = () => { const [who, now] = ['PROMPTED BY @LORDKOSINAR, CREATED BY CLAUDE', `VERSION ${VERSION}`]; const line = `${who} - ${now}`; return wide(line) < W - 12 - inset[1] - inset[3] ? [line] : [who, now]; };
     // On a phone there is one fit on the screen and a finger moves to the next one.
     const gallery = () => touch || H > W;
     let swipe = null;              // the finger: { id, from, x, at }
@@ -3260,7 +3261,7 @@ window.sosaChiraq = (() => {
       glide *= Math.exp(-clamp(now - glided, 0, 0.05) * 13); glided = now;
       if (Math.abs(glide) < 0.6) glide = 0;
       const tall = H > W; const shift = Math.round(beside());
-      const dotsAt = H - inset[2] - (tall ? 22 : 12);
+      const dotsAt = H - inset[2] - (tall ? 20 : 6) - lift() - credits().length * 8;
       const room = W - 20 - inset[1] - inset[3];
       // Upright everything is under the fit, on a phone lying on its side next to it
       const words1 = tall ? Math.min(room - 24, 210) : 170;
@@ -3787,7 +3788,7 @@ window.sosaChiraq = (() => {
 
     let shown = null;
     const say = (what) => { if (what !== shown) { shown = what; words.textContent = what; } };
-    const how = () => (touch ? 'Left stick walks. Right stick aims and shoots.' : 'Arrows move, Space shoots where you look. P pauses.');
+    const how = () => (touch ? 'The stick walks. Hold SHOOT, it aims by itself.' : 'Arrows move, Space shoots where you look. P pauses.');
 
     let before = performance.now();
     function loop(now) {
@@ -3802,7 +3803,7 @@ window.sosaChiraq = (() => {
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(loot ? (touch ? (W < 300 ? '' : 'Tap one card.') : 'Left and right arrows choose, Space takes one card.') : SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
-      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
+      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Tap THROW, it aims by itself.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }
@@ -3885,13 +3886,13 @@ window.sosaChiraq = (() => {
     }
 
     const place = (e) => { const box1 = root.getBoundingClientRect(); return [e.clientX - box1.left, e.clientY - box1.top]; };
-    function lean(one, x, y) {
-      const h = home(one === sight); const reach = 20 * scale;
-      let dx = (x - h.x * scale) / reach; let dy = (y - h.y * scale) / reach; const l = Math.hypot(dx, dy);
-      if (l > 1) { dx /= l; dy /= l; }
-      if (l < 0.2) dx = dy = 0;
-      one.dx = dx; one.dy = dy;
-      if (one === sight && aiming()) sight.moved = true;
+    // The picture of the stick stays where it is, but its middle follows a finger that goes too far. So he turns back at once, not only when the finger returns.
+    function lean(x, y) {
+      const reach = 20 * scale;
+      const dx = x - stick.x; const dy = y - stick.y; const l = Math.hypot(dx, dy);
+      if (l > reach) { stick.x = x - dx / l * reach; stick.y = y - dy / l * reach; }
+      // Always the whole speed, like with the arrows
+      [stick.dx, stick.dy] = l < reach * 0.2 ? [0, 0] : [dx / l, dy / l];
     }
     function pointerDown(e) {
       if (e.target === close) return;
@@ -3920,12 +3921,9 @@ window.sosaChiraq = (() => {
       else if (state === 'playing' && touch && swap() && on(takeButton())) change();
       else if (state === 'playing') {
         if (!touch) { if (e.button === 0) trigger = e.pointerId; } else {
-          for (const one of [stick, sight]) {
-            const h = home(one === sight);
-            if (one.id !== null || Math.hypot(x / scale - h.x, y / scale - h.y) > STICK * 1.7 || (x > root.clientWidth / 2) !== (one === sight)) continue;
-            one.id = e.pointerId; one.moved = false; one.at = performance.now();
-            lean(one, x, y);
-          }
+          const far = (h) => Math.hypot(x / scale - h.x, y / scale - h.y); const right = x > root.clientWidth / 2;
+          if (right && sight.id === null && far(home(1)) < STICK * 2) { sight.id = e.pointerId; tapped = hero.car <= 0; }
+          if (!right && stick.id === null && far(home()) < STICK * 1.7) { const h = home(); stick.id = e.pointerId; stick.x = h.x * scale; stick.y = h.y * scale; lean(x, y); }
         }
         try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ }
       }
@@ -3947,20 +3945,14 @@ window.sosaChiraq = (() => {
       if (swipe && e.pointerId === swipe.id) { swiped(e); return; }
       if (e.pointerId === trigger) trigger = null;
       if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; }
-      if (e.pointerId === sight.id) {
-        const throws = WEAPONS[gun()].throws && aiming();
-        if (state === 'playing' && hero.car <= 0 && e.type === 'pointerup' && (throws || (!sight.moved && performance.now() - sight.at < 300))) {
-          tapped = [throws ? Math.atan2(sight.dy, sight.dx) : hero.angle];
-        }
-        sight.id = null; sight.dx = sight.dy = 0;
-      }
+      if (e.pointerId === sight.id) sight.id = null;
     }
     const hidden = () => { if (document.hidden) { pause(); hush(); } else wake(); };
     addEventListener('keydown', key, true); addEventListener('keyup', keyUp, true);
     addEventListener('resize', resize); addEventListener('blur', pause);
     document.addEventListener('visibilitychange', hidden);
     root.addEventListener('pointerdown', pointerDown);
-    root.addEventListener('pointermove', (e) => { if (swipe && e.pointerId === swipe.id) { swipe.x = place(e)[0] / scale; swipe.far = Math.max(swipe.far, Math.abs(swipe.x - swipe.from)); return; } for (const one of [stick, sight]) if (e.pointerId === one.id) lean(one, ...place(e)); });
+    root.addEventListener('pointermove', (e) => { if (swipe && e.pointerId === swipe.id) { swipe.x = place(e)[0] / scale; swipe.far = Math.max(swipe.far, Math.abs(swipe.x - swipe.from)); return; } if (e.pointerId === stick.id) lean(...place(e)); });
     root.addEventListener('pointerup', pointerUp); root.addEventListener('pointercancel', pointerUp);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     // Only this stops the magnifier and the selecting of text under a held finger on an iPhone.
