@@ -57,6 +57,7 @@ window.sosaChiraq = (() => {
     bag: { name: 'DUFFLE BAG' },
     nuke: { name: 'NUKE', tell: 'Nuke: every Opp on the block is gone.' },
   };
+  const PILLS = 1 + Math.round((EXTRAS.pill.most - EXTRAS.pill.more) / EXTRAS.pill.next);      // so many of them add up
   const DRUGS = Object.keys(EXTRAS).filter((kind) => EXTRAS[kind].drug);
   // Spawn rates. fromOpp: chance of each thing after a kill, the rest is nothing. street: shares of what lies around.
   const RATES = {
@@ -97,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 51;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 52;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -2069,7 +2070,7 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2316,9 +2317,9 @@ window.sosaChiraq = (() => {
       const extra = EXTRAS[item.kind];
       if (extra) {
         // Another pill while the last one still works makes him faster, up to the most.
-        if (item.kind === 'pill') hero.rush = hero.fast > 0 ? Math.min(extra.most, hero.rush + extra.next) : extra.more;
+        if (item.kind === 'pill') { hero.pills = hero.fast > 0 ? Math.min(PILLS, hero.pills + 1) : 1; hero.rush = Math.min(extra.most, extra.more + (hero.pills - 1) * extra.next); rushUp(); }
         if (extra.drug && hero.almost) { hero.almost = false; hero.geek = true; }
-        float(extra.name, hero.x - wide(extra.name) / 2, hero.y - 40, ITEM_LIGHT[item.kind]);
+        if (item.kind !== 'pill') float(extra.name, hero.x - wide(extra.name) / 2, hero.y - 40, ITEM_LIGHT[item.kind]);
         note = { text: extra.tell.replace(`${extra.seconds} seconds`, `${seconds(item.kind)} seconds`).replace('10%', `${Math.round(hero.rush * 100 - 100)}%`), until: time + 3.5 };
         sound.power();
         if (item.kind === 'pill') hero.fast = seconds('pill');
@@ -2371,6 +2372,15 @@ window.sosaChiraq = (() => {
       sound.nuke(); sound.zap();
       setDrugs(() => 0);
       hero.health = hero.full;
+    }
+    // How many pills work together shows in the sign, in the waves and in the light around the player.
+    const pillName = () => EXTRAS.pill.name + (hero.pills > 1 ? ` ${hero.pills}X` : '');
+    function rushUp() {
+      const size = hero.pills; const colors = ['#3df0e0', '#ffffff', '#1fa99c', '#8ff3ff'];
+      float(pillName(), hero.x - wide(pillName(), size) / 2, hero.y - 36 - size * 6, size > 2 ? '#ffffff' : ITEM_LIGHT.pill, size);
+      for (let k = 1; k < size; k++) bits.push({ ring: true, colors, r: 22 + k * 20, x: hero.x, y: hero.y, age: (k - 1) * -0.12, life: 0.45 });
+      if (size > 1) burst(hero.x, hero.y, 14, size * 9, colors, 60 + size * 25);
+      if (size > 2 && !calm) shake = Math.max(shake, 4);
     }
     // Purple waves go out from the player when the lean belly starts.
     function bellyUp() {
@@ -2784,7 +2794,8 @@ window.sosaChiraq = (() => {
           if (Math.random() < dt * 6) bits.push({ x: hero.x + between(-7, 7), y: hero.y, z: between(8, 24), vx: 0, vy: 0, vz: 28, age: 0, life: 0.55, color: any(['#9fd0ff', '#ffffff']) });
         }
         geekOut(dt);
-        if (hero.fast > 0) { trail.push([hero.x, hero.y]); if (trail.length > 9) trail.shift(); } else trail.length = 0;
+        if (hero.fast > 0) { trail.push([hero.x, hero.y]); while (trail.length > 3 + hero.pills * 6) trail.shift(); } else trail.length = 0;
+        if (hero.fast > 0 && hero.pills > 1 && hero.car <= 0 && Math.random() < dt * (hero.pills - 1) * 11) bits.push({ x: hero.x + between(-9, 9), y: hero.y, z: between(2, 24), vx: 0, vy: 0, vz: 34, age: 0, life: 0.5, color: any(['#3df0e0', '#8ff3ff', '#ffffff']) });
         if (hero.bling > 0 && Math.random() < dt * 9) bits.push({ x: hero.x + between(-8, 8), y: hero.y, z: between(8, 26), vx: 0, vy: 0, vz: 26, age: 0, life: 0.45, color: any(['#ffcf3f', '#fff3a8', '#ffffff']) });
         if (hero.safe > 0 && Math.random() < dt * 14) bits.push({ x: hero.x + between(-9, 9), y: hero.y, z: between(8, 30), vx: 0, vy: 0, vz: 30, age: 0, life: 0.6, color: any(['#6cab62', '#9db257', '#a6aab8']) });
         if (hero.car <= 0) {
@@ -3083,7 +3094,22 @@ window.sosaChiraq = (() => {
       if (hero.vampire > 0) pen.drawImage(glow(24, '#ff2a3d'), x - 24, y - 30);
       if (hero.belly > 0) pen.drawImage(glow(24, BELLY.color), x - 24, y - 30);
       if (hero.boom > 0) pen.drawImage(glow(24, '#ff8a2b'), x - 24, y - 30);
+      const pills = hero.fast > 0 ? hero.pills : 0; const left = clamp(hero.fast / 1.5);                // it fades out with the pill
+      if (pills > 1) { const r = pills > 2 ? 34 : 25; const beat = pills > 2 && !calm ? 0.75 + Math.sin(time * 9) * 0.25 : 0.8; pen.globalAlpha = beat * left; pen.drawImage(glow(r, '#3df0e0'), x - r, y - 14 - Math.round(r * 0.75)); pen.globalAlpha = 1; }
+      // With three of them lights run around him, half of the way behind his back.
+      const lights = (front) => {
+        if (pills < PILLS) return;
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) {
+          const a = time * (calm ? 2 : 7) + i / 4 * TAU - k * 0.13;
+          if (Math.sin(a) > 0 !== front) continue;
+          pen.globalAlpha = (1 - k * 0.19) * left; pen.fillStyle = k ? '#3df0e0' : '#ffffff';
+          const s = k < 2 ? 2 : 1; pen.fillRect(Math.round(x + Math.cos(a) * 17), Math.round(y - 13 + (i % 2 ? 5 : -5) + Math.sin(a) * 6), s, s);
+        }
+        pen.globalAlpha = 1;
+      };
+      lights(false);
       drawMan(hero, outfit, gun(), hero.leap > 0.4 ? Math.sin((0.9 - hero.leap) / 0.5 * Math.PI) * 22 : 0);
+      lights(true);
     }
     function drawMan(who, fit, kind, high = 0) {
       const [x, y] = [Math.round(who.x), Math.round(who.y - high)];
@@ -3101,7 +3127,7 @@ window.sosaChiraq = (() => {
         pen.fillStyle = '#fff3a8'; for (let i = 0; i < 5; i++) pen.fillRect(Math.round(fx + Math.cos(angle) * i * 1.6) - 1, Math.round(fy + Math.sin(angle) * i * 1.6) - 1, 3, 3);
         pen.fillStyle = '#ffffff'; pen.fillRect(fx - 1, fy - 1, 3, 3);
       };
-      if (who === hero && hero.fast > 0) trail.forEach(([tx, ty], i) => { if (i % 3 === 0) { pen.globalAlpha = 0.12 + i * 0.03; pen.drawImage(tinted(picture, 'rgb(61 240 224 / 0.8)'), Math.round(tx) - FRAME.ox, Math.round(ty) - FRAME.oy); } });
+      if (who === hero && hero.fast > 0) trail.forEach(([tx, ty], i) => { if (i % 3 === 0) { pen.globalAlpha = 0.12 + i / trail.length * (0.2 + hero.pills * 0.07); pen.drawImage(tinted(picture, 'rgb(61 240 224 / 0.8)'), Math.round(tx) - FRAME.ox, Math.round(ty) - FRAME.oy); } });
       pen.globalAlpha = 1;
       if (who === hero && hero.safe > 0) { const light = glow(26, '#6cff7a'); if (hero.safe > 1.2 || Math.floor(hero.safe * 8) % 2) pen.drawImage(light, x - 26, y - 33); }
       if (shotLight && Math.sin(angle) < 0) muzzle();
@@ -3151,7 +3177,7 @@ window.sosaChiraq = (() => {
       if (hero.armor > 0) { pen.fillStyle = '#0a0912'; pen.fillRect(x + 28, y + 8, length + 2, 4); pen.fillStyle = '#67b6ea'; pen.fillRect(x + 29, y + 9, Math.ceil(length * hero.armor / PERKS.armor.takes), 2); }
       // What works right now and for how long
       const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, kind === 'audi' ? audiSeconds() : p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
-      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet), [LOOT.almost.tag, hero.almost ? 1 : 0, 1, LOOT.almost.color]]
+      [[pillName(), hero.fast, seconds('pill'), ITEM_LIGHT.pill], works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet), [LOOT.almost.tag, hero.almost ? 1 : 0, 1, LOOT.almost.color]]
         .filter(([, left]) => left > 0).forEach(([name, left, all, color], i) => {
           const at = y + 39 + i * 10;
           pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, at - 2, 66, 9);
