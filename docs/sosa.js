@@ -52,20 +52,40 @@ window.sosaChiraq = (() => {
     joint: { name: 'JOINT', drug: true, seconds: 10, tell: 'Joint: nothing can hurt you for 10 seconds.' },
     xanny: { name: 'XANNY BAR', tag: 'XANNY', drug: true, seconds: 12, steady: true, heals: 50, geeked: 75, tell: 'Xanny bar: it heals you slowly for 12 seconds.' },      // heals: health in all, geeked: with the skill Geeked Out, which does not make it longer
     bling: { name: 'BLING', seconds: 30, more: 2, tell: 'Bling: every Opp gives double XP for 30 seconds.' },
-    brick: { name: 'BRICK', tell: 'Brick: a level up right away.' },
+    brick: { name: 'BRICK', tell: 'Brick: a level up right away.' },      // falls from nobody now, it waits for another effect
+    mag: { name: 'AMMO', part: 0.5 },                             // part: so much of a full weapon it adds to the one in the hand
+    bag: { name: 'DUFFLE BAG' },
     nuke: { name: 'NUKE', tell: 'Nuke: every Opp on the block is gone.' },
   };
   const DRUGS = Object.keys(EXTRAS).filter((kind) => EXTRAS[kind].drug);
   // Spawn rates. fromOpp: chance of each thing after a kill, the rest is nothing. street: shares of what lies around.
   const RATES = {
-    fromOpp: { potion: 0.045, uzi: 0.035, ar15: 0.018, draco: 0.017, shotgun: 0.03, ak: 0.02, tec9: 0.015, deagle: 0.015, throwable: 0.02, spas: 0.015, pill: 0.015, xanny: 0.01, lean: 0.008, joint: 0.007, bling: 0.01, nuke: 0.0015, brick: 0.001 },
-    special: { swat: { brick: 0.08 } },                           // instead of the rates above, only from this kind of Opp
+    fromOpp: { potion: 0.045, mag: 0.05, uzi: 0.019, ar15: 0.01, draco: 0.009, shotgun: 0.016, ak: 0.011, tec9: 0.008, deagle: 0.008, throwable: 0.02, spas: 0.008, pill: 0.015, xanny: 0.01, lean: 0.008, joint: 0.007, bling: 0.01, nuke: 0.0015 },
     only: { fein: { pill: 0.05, xanny: 0.04, lean: 0.03, joint: 0.03 } },      // nothing else falls from this kind of Opp
-    street: { potion: 18.5, uzi: 18, ar15: 9, draco: 9, shotgun: 12, spas: 5, ak: 12.5, tec9: 5, deagle: 5, bling: 5, nuke: 1 },
-    drugs: { pill: 33.5, xanny: 20, lean: 22.5, joint: 22.5, brick: 1.5 }, drugsEvery: [18, 28],      // drugs fall only from the Snitches, on the street they lie with the skill of the dealer
+    street: { potion: 18.5, mag: 12, uzi: 18, ar15: 9, draco: 9, shotgun: 12, spas: 5, ak: 12.5, tec9: 5, deagle: 5, bling: 5, nuke: 1 },
+    drugs: { pill: 33.5, xanny: 20, lean: 22.5, joint: 22.5 }, drugsEvery: [18, 28],      // drugs fall only from the Snitches, on the street they lie with the skill of the dealer
+    streetLow: { under: 0.3, potion: 28 },                         // the share of the potion on the street while the player has less than this part of his health
     lowHealth: 0.05,               // added to the potion under 40 health
     streetEvery: [22, 32], throwableEvery: [30, 45],                // a throwable is any of THROWABLES, each with the same chance
     armed: { police: [0.15, 60] },                                // share with a baton, from which second. The bats of the snitches are in BATS
+  };
+  // What lies on the map at once. guns, mags: at most so many, apart: pixels between two weapons, so that they never make a heap
+  const ON_GROUND = { guns: 4, mags: 3, apart: 45 };
+  /*
+    The duffle bag falls only from SWAT: from the last one of a wave, with this chance. It opens CARDS different cards and the player takes one.
+    share: how often a card is of this kind, every card is drawn on its own. In a kind: shares of the cards. Weapons come from GUNS, perks have their own share, every skill has 1.
+  */
+  const BAG = {
+    chance: 0.49, cards: 3, life: 30,
+    common: { share: 60, color: '#a6aab8', cards: { heal: 3 }, gun: 1 },
+    rare: { share: 30, color: '#4a90ff', cards: { levelup: 15 } },
+    unique: { share: 10, color: '#ffcf3f', cards: { nuke: 1, almost: 1 } },
+  };
+  const LOOT = {
+    heal: { name: 'FULL HEAL', text: 'ALL YOUR HP BACK', color: '#ff4a6a' },
+    levelup: { name: 'LEVEL UP', text: 'ONE LEVEL RIGHT AWAY', color: '#39ff7a' },
+    nuke: { name: 'NUKE', text: 'EVERY OPP ON THE MAP IS GONE', color: '#ff7a2b' },
+    almost: { name: 'ALMOST FULLY GEEKED OUT', tag: 'ALMOST', text: 'THE NEXT DRUG MAKES YOU FULLY GEEKED OUT', color: '#3df0e0' },
   };
   const ARMED = 2;                 // a baton or a bat hurts so much more than a fist
   const BELLY = { name: 'LEAN BELLY', tag: 'BELLY', leans: 4, seconds: 10, takes: 0.5, color: '#c08aff' };      // every so many leans of a round the Opps hurt only so much for a while
@@ -75,7 +95,7 @@ window.sosaChiraq = (() => {
   // The molotov breaks on the ground or on an Opp and leaves a fire. damage: in a second, tick: seconds between two burns, after: so long an Opp burns when he is out of it
   const FIRE = { reach: 42, seconds: 6, damage: 3, tick: 0.4, after: 1.6 };
   const POTION = 40;               // health in one potion, the full health is 100
-  const HITS = { snitch: 7, fein: 4, gang: 14, police: 11, swat: 15 };       // gang: with knuckles, their bat is in GANG
+  const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
@@ -113,14 +133,14 @@ window.sosaChiraq = (() => {
     Gang members come one by one among the snitches, each with a bat or with knuckles. share: of the new ones instead of a snitch, from its first second,
     most: so many of them for one snitch who is there, life: [second, lives], bat: how much their bat hurts, wait: seconds after a hit.
   */
-  const GANG = { share: [[60, 0.12], [180, 0.18], [420, 0.25]], most: 0.5, life: [[300, 5], [180, 4], [0, 3]], bat: 18, wait: { bat: 0.7, knuckles: 0.5 } };
+  const GANG = { share: [[60, 0.12], [180, 0.18], [420, 0.25]], most: 0.5, life: [[300, 5], [180, 4], [0, 3]], bat: 25, wait: { bat: 0.7, knuckles: 0.5 } };
   const since1 = (list, time) => list.find(([from]) => time >= from)[1];
   // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes.
   const HARDER = { from: 420, every: 120, police: [6, 10] };
   const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
   // warning: so many seconds before it their truck is heard. apart: seconds between two of them, they leave the truck one after another
-  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 1 + wave, life: 13, speed: 50 };
+  const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 2 + wave, life: 13, speed: 50 };
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
   const EXP = { snitch: 1, fein: 1, gang: 2, police: 2, swat: 4 };
@@ -1082,6 +1102,15 @@ window.sosaChiraq = (() => {
       return undefined;
     }), box([0, 0, 16.4], [0.6, 4.6, 2.2], C.steel), box([0, 0, 16.4], [4.6, 0.6, 2.2], C.steel)],
   });
+  Object.assign(MODELS, {
+    // An open box of bullets
+    mag: () => [box([0, 0, 4], [4.4, 7.4, 4], C.olive, (q, n) => (n[0] > 0.7 && Math.abs(q[2]) < 1 && Math.abs(q[1]) < 5 ? flat(C.gold, 0.3) : flat(C.olive, n[2] > 0.7 ? -0.3 : 0.2))),
+      ...[-5, -2.5, 0, 2.5, 5].flatMap((y) => [drum([0, y, 9], 1.05, 2, C.gold, () => flat(C.gold, 0.15)), ball([0, y, 11.4], [1, 1, 1.9], C.rust, () => flat(C.rust, 0.35))])],
+    // A black bag with red straps, two handles and money that does not fit in
+    bag: () => [tube([0, -6, 5.4], [0, 6, 5.4], 5, C.navy, (q) => (Math.abs(Math.abs(q[1]) - 3.6) < 0.8 ? flat(C.puffer, 0.25) : q[2] > 4.2 && Math.abs(q[0]) < 0.9 ? flat(C.gold, 0.3) : flat(C.navy, 0.1))),
+      ...[-1, 1].flatMap((k) => [tube([0, k * 3.6, 10], [0, k * 2.4, 14], 0.7, C.puffer, () => flat(C.puffer, 0.25))]), tube([0, -2.4, 14], [0, 2.4, 14], 0.7, C.puffer, () => flat(C.puffer, 0.3)),
+      box([3, 0, 9.8], [1.4, 2.4, 1.6], C.green, () => flat(C.green, 0.4))],
+  });
   // A shipping container, high: how many on top of each other
   const container = (colors, seed, high = 1) => Array.from({ length: high }, (_, k) => box([k * 2, 0, 16 + k * 32], [42, 14, 15.6], colors[k % colors.length], (q, n) => {
     const paint = colors[k % colors.length]; const [x, y, z] = q;
@@ -1267,12 +1296,17 @@ window.sosaChiraq = (() => {
         for (let i = 0; i < 9; i++) parts.push(ball([0, 0, 10.4 - i], [3.8 - i * 0.25, 8.2 - i * 0.92, 2.4], C.potion));
         return card([...parts, box([4.4, 0, 9.4], [0.6, 3.4, 1], C.white, () => flat(C.white, 0.3)), box([4.4, 0, 9.4], [0.6, 1, 3.4], C.white, () => flat(C.white, 0.3))], { yaw: Math.PI / 2, scale: 2.2 });
       }
+      const moved = (parts, by) => parts.map((part) => { const copy = { ...part }; for (const key of ['p', 'a', 'b']) if (copy[key]) copy[key] = copy[key].map((v, i) => v + by[i]); return copy; });
+      if (kind === 'heal') return card(MODELS.potion(), { yaw: 0, scale: 2.4, oy: 47 });
+      if (kind === 'nuke') return card(MODELS.nuke(), { yaw: Math.PI / 2, scale: 2.2, oy: 46 });
+      if (kind === 'almost') return card(['lean', 'pill', 'joint'].flatMap((drug, i) => moved(MODELS[drug](), [i ? 3 : -3, [0, -7, 8][i], i ? 0 : 1])), { yaw: Math.PI / 2, scale: 1.9, oy: 44 });
+      if (kind === 'levelup') return card([box([0, 0, 5], [1.6, 2.6, 5], C.green, () => flat(C.green, 0.35)), ...Array.from({ length: 8 }, (_, i) => box([0, 0, 10.5 + i], [1.6, 7.6 - i, 0.6], C.green, () => flat(C.green, 0.45)))], { yaw: Math.PI / 2, scale: 2.2, oy: 46 });
+      if (WEAPONS[kind] && kind !== 'minigun') return card(TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, [{ shotgun: -5, spas: -4, ar15: -4 }[kind] || -3, 0, 7]), { scale: TWO[kind] ? 2.2 : 2.3, oy: 42 });
       if (kind === 'ammo') return card([...weapon('glock', [-1, -2, 9.6]), ...weapon('glock', [-4, 2, 4])], { scale: 3.2, oy: 47 });
       if (kind === 'boom') return card([...[-1, 0, 1].flatMap((k) => [drum([0, k * 5.4, 5], 2, 5, C.gold), ball([0, k * 5.4, 10], [2, 2, 4.6], k ? C.rust : C.puffer, () => flat(k ? C.rust : C.puffer, 0.15)), ball([0, k * 5.4, 16.6 + (k ? 0 : 1)], [1.6, 1.7, 2.8], C.orange, () => flat(C.orange, 0.4))])], { yaw: Math.PI / 2, scale: 2.1 });
       if (kind === 'vampire') return card([ball([0, 0, 6.4], [5, 6, 6], C.potion, (q) => flat(C.potion, -0.12)), ...[0, 1, 2, 3, 4].map((i) => ball([0, 0, 10 + i * 1.9], [3.6 - i * 0.6, 4.6 - i * 0.9, 2.4], C.potion, () => flat(C.potion, -0.12))), ...[-1, 1].map((k) => tube([5, k * 2.4, 8.4], [5.6, k * 2.1, 4], 1, C.white, () => flat(C.white, 0.3)))], { yaw: Math.PI / 2, scale: 2.2 });
       if (kind === 'minigun') return card(weapon('minigun', [-6, 0, 7]), { scale: 2.7, yaw: 0.25, oy: 46 });
       if (kind === 'audi') return card(suv(), { w: 92, h: 60, ox: 46, oy: 46, scale: 1, yaw: 0.62, tilt: 0.26, dither: false });
-      const moved = (parts, by) => parts.map((part) => { const copy = { ...part }; for (const key of ['p', 'a', 'b']) if (copy[key]) copy[key] = copy[key].map((v, i) => v + by[i]); return copy; });
       if (kind === 'baller') {
         // A basketball
         return card([ball([0, 0, 8], [8, 8, 8], C.orange, (q) => (Math.abs(q[1]) < 0.45 || Math.abs(q[2]) < 0.45 || Math.abs(Math.hypot(q[1] - 9, q[2]) - 6.4) < 0.45 || Math.abs(Math.hypot(q[1] + 9, q[2]) - 6.4) < 0.45 ? flat(C.black) : flat(C.orange, (noise(q[1] * 3 + 40, q[2] * 3 + 40) - 0.5) * 0.12 - 0.08)))], { yaw: Math.PI / 2 - 0.35, lean: 0.35, scale: 2.5, oy: 44 });
@@ -2023,7 +2057,7 @@ window.sosaChiraq = (() => {
     let wave;                      // how many times SWAT came
     let guests = [1];              // the fits that come with Glo Gang
     const another = () => { const all = OUTFITS.map((_, i) => i).filter((i) => i !== outfit && unlocked(i)).sort(() => Math.random() - 0.5); return Array.from({ length: power().gang || 1 }, (_, i) => all[i % all.length]); };
-    let level; let exp; let offers = []; let chosenPerk = 0; let perkCards = [];
+    let level; let exp; let loot = null; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
     let last = null;               // result of the last finished round
     let best = null;               // the best round since the game was opened
@@ -2032,7 +2066,7 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2072,6 +2106,48 @@ window.sosaChiraq = (() => {
     /* ----- Rules ----- */
 
     const has = (skill) => hero.skills[skill] || 0;
+    // loot: the kinds of the offered cards when they come from a duffle bag
+    const isGun = (kind) => Boolean(WEAPONS[kind]) && !WEAPONS[kind].throws;
+    const carried = () => (WEAPONS[hero.weapon].throws ? hero.before : hero);       // the only weapon, also while a throwable is in the hand
+    const bare = () => ['glock', 'dual'].includes(carried().weapon);
+    const reload = (add) => { const w = carried(); w.ammo = Math.min(full(w.weapon) * 2, w.ammo + add); };
+    const roomy = () => carried().ammo < full(carried().weapon) * 2;               // false with a Glock without limit
+    // Whether the player picks it up just by walking over it. Another weapon than a Glock changes only when he says so.
+    function wants({ kind }) {
+      if (kind === 'mag') return roomy();
+      if (!WEAPONS[kind]) return true;
+      if (hero.mini > 0 || hero.car > 0) return false;
+      if (WEAPONS[kind].throws) return !WEAPONS[hero.weapon].throws;
+      return carried().weapon === kind ? roomy() : bare();
+    }
+    // The weapon on the ground that he can change for his own
+    function swap() {
+      if (hero.mini > 0 || hero.car > 0 || bare()) return null;
+      let near = null; let least1 = 22;
+      for (const i of drops) { const d = Math.hypot(i.x - hero.x, i.y - hero.y); if (isGun(i.kind) && i.kind !== carried().weapon && d < least1 && i.age < i.life) { near = i; least1 = d; } }
+      return near;
+    }
+    function arm(kind, ammo) {
+      const w = carried();
+      if (w.weapon === kind) reload(ammo); else {
+        // The old one stays on the ground with what is left in it.
+        if (!bare()) drops.push({ kind: w.weapon, ammo: w.ammo, x: hero.x, y: hero.y, age: 0, life: 14 });
+        w.weapon = kind; w.ammo = ammo;
+      }
+      hero.wait = Math.max(hero.wait, 0.15);
+      const { name } = WEAPONS[inHand(kind)];
+      float(name, hero.x - wide(name) / 2, hero.y - 40, '#ffcf3f');
+      sound.pick();
+    }
+    function change() {
+      const item = state === 'playing' && swap();
+      if (!item) return;
+      drops = drops.filter((i) => i !== item);
+      arm(item.kind, item.ammo || full(item.kind));
+    }
+    // Only so many weapons and bullets lie around, and never two weapons on one place.
+    const crowded = (kind) => (kind === 'mag' ? drops.filter((i) => i.kind === 'mag').length >= ON_GROUND.mags : isGun(kind) && drops.filter((i) => isGun(i.kind)).length >= ON_GROUND.guns);
+    const heaped = (kind, x, y) => isGun(kind) && drops.some((i) => isGun(i.kind) && Math.hypot(i.x - x, i.y - y) < ON_GROUND.apart);
     const stacked = (skill) => (has(skill) ? SKILLS[skill].more + (has(skill) - 1) * SKILLS[skill].next : 0);
     const offered = (skill) => !has(skill) || (SKILLS[skill].many && stacked(skill) + SKILLS[skill].next <= (SKILLS[skill].most || Infinity) + 1e-9);
     const drugLeft = (kind) => ({ pill: hero.fast, lean: slow, joint: hero.safe, xanny: hero.xanny })[kind];
@@ -2130,7 +2206,7 @@ window.sosaChiraq = (() => {
       const life = Math.floor(base * (1 + TOUGHER.more * Math.floor(level / TOUGHER.every)) + Math.random());
       const runs = kind === 'snitch' && time >= clock.runners && Math.random() < graph(RUNNERS.share, time);
       opps.push({
-        kind, who, runs, x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
+        kind, who, runs, wave: swat ? wave : 0, x: at[0] + between(-6, 6), y: at[1] + between(-6, 6),
         speed: runs ? mix(...GROW.speed.police, hard) * RUNNERS.speed + between(-3, 3) : swat ? SWAT.speed + between(-3, 3)  : mix(...GROW.speed[kind], hard) * (LOOKS[kind][who].gone ? FEIN.gone.speed : 1) + (kind === 'snitch' ? between(-5, 7) : between(-3, 3)),
         armed: gang ? LOOKS.gang[who].weapon === 'bat' : kind === 'snitch' ? Math.random() < bats(time) : time >= from && Math.random() < share, life, full: life, angle: 0, step: Math.random() * STEPS, punch: 0, wait: 0, hurt: 0, vx: 0, vy: 0, sway: Math.random() * TAU, far: 0,
       });
@@ -2161,7 +2237,7 @@ window.sosaChiraq = (() => {
       }
       if (clock.swat <= 0) {
         wave++;
-        clock.team = { left: SWAT.count(wave), at: gate(), next: 0 };
+        clock.team = { wave, left: SWAT.count(wave), at: gate(), next: 0 };
         clock.swat += SWAT.every; clock.warned = false;
         shake = Math.max(shake, 4); sound.siren();
       }
@@ -2190,7 +2266,7 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < 40; i++) {
         const a = Math.random() * TAU; const r = between(60, 150);
         const x = hero.x + Math.cos(a) * r; const y = hero.y + Math.sin(a) * r;
-        if (x > 20 && x < WORLD.w - 20 && y > TOP + 12 && y < FLOOR - 12 && !blocked[cellOf(x, y)] && way[cellOf(x, y)] < 1e8) { drops.push({ kind, x, y, age: 0, life: 18 }); return; }
+        if (x > 20 && x < WORLD.w - 20 && y > TOP + 12 && y < FLOOR - 12 && !blocked[cellOf(x, y)] && way[cellOf(x, y)] < 1e8 && !heaped(kind, x, y)) { drops.push({ kind, x, y, age: 0, life: 18 }); return; }
       }
     }
 
@@ -2202,19 +2278,29 @@ window.sosaChiraq = (() => {
     }
     function streetPool() {
       const pool = { ...RATES.street };
+      if (hero.health < hero.full * RATES.streetLow.under) pool.potion = RATES.streetLow.potion;
       for (const [kind, { street }] of Object.entries(power().drops || {})) pool[kind] = street;
+      for (const kind of Object.keys(pool)) if (crowded(kind)) delete pool[kind];
       return [pool, Object.values(pool).reduce((a, b) => a + b, 0)];
     }
     function drop(opp) {
+      if (opp.kind === 'swat') return;                              // only the bag, from the last one
       const only = RATES.only[opp.kind];
       const rates = { ...(only || RATES.fromOpp) };
       if (!only) for (const [kind, { opp: rate }] of Object.entries(power().drops || {})) rates[kind] = rate;
       if (!only && hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
-      if (opp.kind === 'police' || opp.kind === 'swat') for (const drug of DRUGS) delete rates[drug];
-      Object.assign(rates, RATES.special[opp.kind]);
+      if (opp.kind === 'police') for (const drug of DRUGS) delete rates[drug];
       const kind = chosen(rates, 1);
-      // What falls outside of the street could not be reached.
-      if (kind) drops.push({ kind, x: clamp(opp.x, 14, WORLD.w - 14), y: clamp(opp.y, TOP + 10, FLOOR - 10), age: 0, life: 14 });
+      if (kind && !crowded(kind) && !heaped(kind, opp.x, opp.y)) putDown(kind, opp, 14);
+    }
+    // What falls outside of the street could not be reached.
+    function putDown(kind, { x, y }, life) { drops.push({ kind, x: clamp(x, 14, WORLD.w - 14), y: clamp(y, TOP + 10, FLOOR - 10), age: 0, life }); }
+    // The last one of a SWAT wave may leave a duffle bag, no matter how he died.
+    function lastOne(opp) {
+      if (opp.kind !== 'swat' || (clock.team && clock.team.wave === opp.wave) || opps.some((o) => !o.gone && o.kind === 'swat' && o.wave === opp.wave) || Math.random() >= BAG.chance) return;
+      putDown('bag', opp, BAG.life);
+      note = { text: 'The SWAT team left a duffle bag.', until: time + 4 };
+      float(EXTRAS.bag.name, opp.x - wide(EXTRAS.bag.name) / 2, opp.y - 44, BAG.unique.color);
     }
     function take(item) {
       item.age = 1e9;
@@ -2225,8 +2311,11 @@ window.sosaChiraq = (() => {
         sound.heal();
         return;
       }
+      if (item.kind === 'mag') { reload(Math.ceil(full(carried().weapon) * EXTRAS.mag.part)); float('+AMMO', hero.x - 10, hero.y - 40, '#ffcf3f'); sound.pick(); return; }
+      if (item.kind === 'bag') { openBag(); return; }
       const extra = EXTRAS[item.kind];
       if (extra) {
+        if (extra.drug && hero.almost) { hero.almost = false; hero.geek = true; }
         float(extra.name, hero.x - wide(extra.name) / 2, hero.y - 40, ITEM_LIGHT[item.kind]);
         note = { text: extra.tell.replace(`${extra.seconds} seconds`, `${seconds(item.kind)} seconds`), until: time + 3.5 };
         sound.power();
@@ -2245,12 +2334,11 @@ window.sosaChiraq = (() => {
         if (item.kind === 'nuke') nuke();
         return;
       }
-      const w = WEAPONS[inHand(item.kind)];
-      if (w.throws) { if (!WEAPONS[hero.weapon].throws) hero.before = { weapon: hero.weapon, ammo: hero.ammo }; } else hero.before = null;
-      hero.ammo = hero.weapon === item.kind && !w.throws ? Math.min(full(item.kind) * 2, hero.ammo + full(item.kind)) : full(item.kind);
-      hero.weapon = item.kind;
-      hero.wait = 0.15;
-      float(w.name, hero.x - wide(w.name) / 2, hero.y - 40, '#ffcf3f');
+      if (!WEAPONS[item.kind].throws) { arm(item.kind, item.ammo || full(item.kind)); return; }
+      hero.before = { weapon: hero.weapon, ammo: hero.ammo };
+      hero.weapon = item.kind; hero.ammo = full(item.kind); hero.wait = 0.15;
+      const { name } = WEAPONS[item.kind];
+      float(name, hero.x - wide(name) / 2, hero.y - 40, '#ffcf3f');
       sound.pick();
     }
 
@@ -2269,8 +2357,8 @@ window.sosaChiraq = (() => {
       const { name, reach, damage, after, colors } = GEEKED_OUT;
       hero.shocks -= dt;
       if (hero.shocks > 0 && Math.random() < dt * (calm ? 8 : 30)) boltAround(4, between(26, 60));
-      if (DRUGS.filter((kind) => drugLeft(kind) > 0).length < (power().drugs || GEEKED_OUT.needs)) return;
-      hero.shocks = after; flash = 1;
+      if (!hero.geek && DRUGS.filter((kind) => drugLeft(kind) > 0).length < (power().drugs || GEEKED_OUT.needs)) return;
+      hero.geek = false; hero.shocks = after; flash = 1;
       float(name, hero.x - wide(name, 2) / 2, hero.y - 62, colors[0], 2);
       note = { text: 'Fully geeked out: too many drugs at once.', until: time + 3 };
       for (const o of opps) if (Math.hypot(o.x - hero.x, o.y - hero.y) < reach) bolt(hero.x, hero.y - 14, o.x, o.y - 14, 0.45);
@@ -2371,6 +2459,7 @@ window.sosaChiraq = (() => {
       if (combo.count % 5 === 0 && multi <= 5 && combo.count <= 20) float(`X${multi}`, hero.x - 6, hero.y - 46, '#39ff7a', 2);
       bodies.push({ x: opp.x, y: opp.y, angle: Math.atan2(-vy, -vx), key: `${opp.kind}${opp.who}`, look: looks(opp.kind, opp.who), age: 0, vx: vx * 0.8, vy: vy * 0.8 });
       if (bodies.length > 40) bodies.shift();
+      lastOne(opp);
       if (!clean) drop(opp);         // a nuke leaves nothing behind
       sound.down();
     }
@@ -2514,15 +2603,49 @@ window.sosaChiraq = (() => {
 
     /* ----- Levels and perks ----- */
 
+    function useless(pool) {
+      // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
+      if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire', 'feds']) delete pool[kind];
+      if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
+      if (hero.armor > 0) delete pool.armor;
+    }
+    // First the kind of a card, then the card of this kind. The same one never twice.
+    function openBag() {
+      const guns = [...Object.keys(RATES.fromOpp), ...Object.keys(power().drops || {})].filter(isGun);
+      const pools = {
+        common: { ...BAG.common.cards, ...Object.fromEntries(guns.map((kind) => [kind, BAG.common.gun])) },
+        rare: { ...BAG.rare.cards, ...Object.fromEntries(Object.entries(PERKS).map(([kind, p]) => [kind, p.share])) },
+        unique: { ...BAG.unique.cards, ...Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) },
+      };
+      useless(pools.rare); if (hero.almost) delete pools.unique.almost;
+      const sum = (pool) => Object.values(pool).reduce((a, b) => a + b, 0);
+      const shares = { common: BAG.common.share, rare: BAG.rare.share, unique: BAG.unique.share };
+      loot = []; offers = [];
+      while (offers.length < BAG.cards) {
+        const rarity = chosen(shares, sum(shares)) || 'common'; const pool = pools[rarity]; const kind = chosen(pool, sum(pool)) || Object.keys(pool)[0];
+        loot.push(rarity); offers.push(kind); delete pool[kind];
+      }
+      guests = another();
+      chosenPerk = 0; shake = 0; flash = Math.min(flash, 0.3);
+      state = 'perks'; since = 0;
+      sound.level();
+    }
+    function useLoot(kind) {
+      if (isGun(kind) && kind !== 'minigun') { arm(kind, full(kind)); return; }
+      if (SKILLS[kind]) { useSkill(kind); return; }
+      if (PERKS[kind]) { usePerk(kind); return; }
+      if (kind === 'heal') { hero.health = hero.full; sound.heal(); burst(hero.x, hero.y, 14, 20, ['#ff7f8f', '#ffe0e0', '#ee2f55']); }
+      if (kind === 'levelup') exp += nextLevel(level);
+      if (kind === 'nuke') nuke();
+      if (kind === 'almost') hero.almost = true;
+      float(LOOT[kind].name, hero.x - wide(LOOT[kind].name) / 2, hero.y - 46, LOOT[kind].color);
+    }
     function levelUp() {
-      exp -= nextLevel(level); level++;
+      exp -= nextLevel(level); level++; loot = null;
       const skills = level % SKILL_EVERY === 0;
       const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
       if (!skills) {
-        // Behind the wheel there is nothing to shoot with, and nobody drives with a minigun.
-        if (hero.car > 0) for (const kind of ['audi', 'minigun', 'ammo', 'boom', 'vampire', 'feds']) delete pool[kind];
-        if (hero.mini > 0) { delete pool.audi; delete pool.ammo; }
-        if (hero.armor > 0) delete pool.armor;
+        useless(pool);
       }
       // Never the same card twice
       offers = [];
@@ -2572,7 +2695,7 @@ window.sosaChiraq = (() => {
       if (state !== 'perks' || since < 0.6) return;
       state = 'playing'; since = 0;
       sound.go();
-      if (SKILLS[offers[i]]) useSkill(offers[i]); else usePerk(offers[i]);
+      if (loot) useLoot(offers[i]); else if (SKILLS[offers[i]]) useSkill(offers[i]); else usePerk(offers[i]);
     }
 
     function drive(dt, x, y, l) {
@@ -2752,7 +2875,7 @@ window.sosaChiraq = (() => {
       for (const o of opps) if (o.burns > 0) { o.burns -= dt; o.tick = (o.tick || 0) - dt; if (o.tick <= 0) { o.tick = FIRE.tick; hurt(o, FIRE.damage * FIRE.tick, 0, 0, { fire: true }); } }
       opps = opps.filter((o) => !o.gone);
 
-      for (const item of drops) { item.age += dt; if (state === 'playing' && Math.hypot(item.x - hero.x, item.y - hero.y) < (hero.car > 0 ? 26 : 15) && item.age > 0.25 && !(WEAPONS[item.kind] && (hero.mini > 0 || hero.car > 0))) take(item); }
+      for (const item of drops) { item.age += dt; if (state === 'playing' && Math.hypot(item.x - hero.x, item.y - hero.y) < (hero.car > 0 ? 26 : 15) && item.age > 0.25 && wants(item)) take(item); }
       drops = drops.filter((i) => i.age < i.life);
       for (const b of bodies) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - Math.min(1, dt * 7); b.vy *= 1 - Math.min(1, dt * 7); }
       bodies = bodies.filter((b) => b.age < 2);
@@ -2792,7 +2915,7 @@ window.sosaChiraq = (() => {
       const parts = TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], spas: [-4, 0, 6], ak: [-3, 0, 7], ar15: [-4, 0, 6], draco: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3], molotov: [0, 0, 3] }[kind] || [-3, 0, 6]);
       return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, molotov: 1.35, minigun: 1.2, ak: 1.15, deagle: 1.6, tec9: 1.45, tec9s: 1.15, vector: 1.45, vectors: 1.15, draco: 1.5, dracos: 1.15, ar15: 1.15 }[kind] || 1.3, tilt: 0.25 });
     });
-    const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', molotov: '#ff8a2b', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', xanny: '#9fd0ff', bling: '#ffcf3f' };
+    const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', molotov: '#ff8a2b', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', mag: '#c9b35a', bag: '#ff4a55', xanny: '#9fd0ff', bling: '#ffcf3f' };
 
     function scene(now) {
       const jolt = shake > 0 ? [Math.round(between(-shake, shake) * 0.5), Math.round(between(-shake, shake) * 0.5)] : [0, 0];
@@ -2837,6 +2960,11 @@ window.sosaChiraq = (() => {
         const light = glow(17, ITEM_LIGHT[i.kind] || '#ffcf3f');
         at(light, i.x, i.y - 5, 17, 13);
         at(itemPicture(i.kind), i.x, i.y - 3 + Math.sin(now * 4 + i.x) * 1.6, 17, 20);
+      }]);
+      const other = state === 'playing' && swap();
+      if (other) list.push([1e6, () => {
+        const text = touch ? WEAPONS[inHand(other.kind)].name : `E ${WEAPONS[inHand(other.kind)].name}`; const w = wide(text) + 6; const x = Math.round(other.x - w / 2); const y = Math.round(other.y) - 58;
+        frameBox(x, y, w, 11, '#ffcf3f'); write(pen, text, x + 3, y + 3, '#ffffff');
       }]);
       for (const f of fires) if (near(f.x, f.y)) for (const [x, y, size, from, last] of f.flames) list.push([y, () => {
         // Every flame grows fast and dies at its own time, the ones on the edge first
@@ -3024,7 +3152,7 @@ window.sosaChiraq = (() => {
       if (hero.armor > 0) { pen.fillStyle = '#0a0912'; pen.fillRect(x + 28, y + 8, length + 2, 4); pen.fillStyle = '#67b6ea'; pen.fillRect(x + 29, y + 9, Math.ceil(length * hero.armor / PERKS.armor.takes), 2); }
       // What works right now and for how long
       const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, kind === 'audi' ? audiSeconds() : p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
-      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet)]
+      [works('pill', hero.fast), works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet), [LOOT.almost.tag, hero.almost ? 1 : 0, 1, LOOT.almost.color]]
         .filter(([, left]) => left > 0).forEach(([name, left, all, color], i) => {
           const at = y + 39 + i * 10;
           pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, at - 2, 66, 9);
@@ -3065,6 +3193,7 @@ window.sosaChiraq = (() => {
     }
 
     const STICK = 32;
+    const takeButton = () => { const g = home(1); return { x: g.x - 38, y: g.y - STICK - 28, w: 76, h: 22 }; };
     const home = (right) => ({ x: right ? W - 42 - inset[1] : 42 + inset[3], y: H - 48 - inset[2] });
     const discPicture = (r, colors) => once(`disc${r}${colors}`, () => { const s = sheet(r * 2 + 1, r * 2 + 1); const old = pen; const ink = s.getContext('2d'); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d < r) { ink.fillStyle = d > r - 1.7 ? colors[2] : i + j < -r * 0.5 ? colors[1] : colors[0]; ink.fillRect(r + i, r + j, 1, 1); } } return old && s; });
     function controls() {
@@ -3082,6 +3211,8 @@ window.sosaChiraq = (() => {
       pen.drawImage(discPicture(14, aiming() ? ['#a3142b', '#d1243a', '#ffc9c4'] : ['#6e0c1e', '#a3142b', '#f0505a']), kx - 14, ky - 14);
       if (!drives) middle(pen, WEAPONS[gun()].throws ? 'THROW' : 'SHOOT', kx + 1, ky - 2, '#ffffff');
       pen.globalAlpha = 1;
+      const other = swap();
+      if (other) { const b = takeButton(); frameBox(b.x, b.y, b.w, b.h, '#ffcf3f', 'rgb(60 44 10 / 0.9)'); middle(pen, `TAKE ${WEAPONS[inHand(other.kind)].name}`, b.x + b.w / 2, b.y + 9, '#ffffff'); }
     }
 
     const bigTitle = (size) => [once(`t1${size}`, () => banner('SOSA 2', size, C.puffer.slice(1))), once(`t2${size}`, () => banner('CHIRAQ', size, C.steel.slice(2).concat(C.white[3])))];
@@ -3390,18 +3521,43 @@ window.sosaChiraq = (() => {
       write(pen, label, rx + 7, y - 2, '#24123f', 1, null);
       return { x, y, w, h };
     }
+    // A card from the duffle bag, the color says how rare it is.
+    function lootCard(kind, color, label, on, chosen1, { x, y, w, h }) {
+      const lying = w > h * 1.4; const gun1 = isGun(kind) && kind !== 'minigun'; const skill = SKILLS[kind];
+      const p = skill || PERKS[kind] || LOOT[kind] || { name: WEAPONS[inHand(kind)].name, text: carried().weapon === kind ? `+${full(kind)} BULLETS` : `${full(kind)} BULLETS, INSTEAD OF YOUR ${WEAPONS[inHand(carried().weapon)].name}` };
+      if (chosen1) { pen.fillStyle = '#ffffff'; pen.fillRect(x - 2, y - 2, w + 4, h + 4); }
+      pen.fillStyle = color; pen.fillRect(x, y, w, h); pen.fillStyle = '#0e0c18'; pen.fillRect(x + 2, y + 2, w - 4, h - 4);
+      const cx = lying ? x + 44 : Math.round(x + w / 2); const cy = lying ? y + Math.round(h / 2) + 3 : y + 36;
+      pen.globalAlpha = on ? 1 : 0.55;
+      pen.drawImage(glow(30, color), cx - 30, cy - 22);
+      const picture = perkPicture(gun1 ? inHand(kind) : kind, PERKS[kind] ? guests[0] : 0); pen.drawImage(picture, cx - Math.round(picture.width / 2), cy + 25 - picture.height);
+      const tx = lying ? x + 80 + (w - 86) / 2 : x + w / 2; const room = lying ? w - 88 : w - 12;
+      const text = kind === 'audi' && power().audi ? p.text.replace(p.seconds, audiSeconds()) : kind === 'glo' && power().gang ? p.text.replace('ANOTHER FIT FIGHTS', 'TWO FITS FIGHT') : skill && has(kind) && p.again ? p.again : p.text;
+      const size = wrap(p.name, 2, room).length > 2 ? 1 : 2;
+      const names = wrap(p.name, size, room); const texts = wrap(text, 1, room);
+      let at = lying ? Math.round(y + 7 + (h - 7 - names.length * 13 - texts.length * 8) / 2) : y + 64;
+      for (const line of names) { middle(pen, line, tx, at, '#ffffff', size); at += size > 1 ? 13 : 9; }
+      at += 1;
+      for (const line of texts) { middle(pen, line, tx, at, '#c2c6d2'); at += 8; }
+      pen.globalAlpha = 1;
+      const rw = wide(label) + 14; const rx = Math.round(x + w / 2 - rw / 2);
+      pen.fillStyle = '#0a0912'; pen.fillRect(rx - 1, y - 5, rw + 2, 12); pen.fillStyle = color; pen.fillRect(rx, y - 4, rw, 10);
+      write(pen, label, rx + 7, y - 2, '#0a0912', 1, null);
+      return { x, y, w, h };
+    }
     function perkChooser() {
       pen.fillStyle = 'rgb(6 4 12 / 0.62)'; pen.fillRect(0, 0, W, H);
       // On a narrow screen the skills lie one under another.
-      const skills = Boolean(SKILLS[offers[0]]); const many = offers.length; const narrow = skills && W < 300;
+      const skills = Boolean(loot || SKILLS[offers[0]]); const many = offers.length; const narrow = skills && W < 300;
       const gap = 7; const w = narrow ? Math.min(W - 16, 200) : Math.min(Math.floor((W - 14 - (many - 1) * gap) / many), 124); const h = narrow ? 69 : skills ? 122 : 100;
       const high = narrow ? many * (h + 10) - 10 : h;
       const top = Math.round((H - high) / 2) + (H > W ? 12 : narrow || !skills ? -10 : 8);
-      middle(pen, `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', 3);
-      middle(pen, skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
+      middle(pen, loot ? EXTRAS.bag.name : `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', 3);
+      middle(pen, loot ? 'TAKE ONE CARD' : skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
       perkCards = offers.map((kind, i) => {
         const skill = SKILLS[kind]; const p = skill || PERKS[kind]; const on = i === chosenPerk || touch;
         const x = narrow ? Math.round((W - w) / 2) : Math.round(W / 2 - (many * (w + gap) - gap) / 2 + i * (w + gap)); const y = narrow ? top + i * (h + 10) : top;
+        if (loot) return lootCard(kind, BAG[loot[i]].color, loot[i].toUpperCase(), on, i === chosenPerk && !touch, { x, y, w, h });
         if (skill) return skillCard(kind, on, i === chosenPerk && !touch, { x, y, w, h });
         frameBox(x, y, w, h, on ? p.color : '#353946', 'rgb(14 12 24 / 0.95)');
         if (i === chosenPerk && !touch) { pen.fillStyle = p.color; pen.fillRect(x, y - 1, w, 1); pen.fillRect(x, y + h, w, 1); pen.fillRect(x - 1, y, 1, h); pen.fillRect(x + w, y, 1, h); }
@@ -3646,9 +3802,9 @@ window.sosaChiraq = (() => {
     function tick(dt, now) {
       since += dt;
       if (state === 'paused') { draw(now); return; }
-      if (state === 'perks') { flash = Math.max(0, flash - dt); say(SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
+      if (state === 'perks') { flash = Math.max(0, flash - dt); say(loot ? (touch ? (W < 300 ? '' : 'Tap one card.') : 'Left and right arrows choose, Space takes one card.') : SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
-      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : ''); }
+      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }
@@ -3711,7 +3867,7 @@ window.sosaChiraq = (() => {
       touch = false;
       const go = KEYS[e.code] || KEYS[e.key]; const fires = e.key === ' ' || e.key === 'Enter';
       if (state === 'playing') {
-        if (go) held.add(go); else if (fires) firing = true; else if (e.code === 'KeyP' && !e.repeat) pause();
+        if (go) held.add(go); else if (fires) firing = true; else if (e.code === 'KeyE' && !e.repeat) change(); else if (e.code === 'KeyP' && !e.repeat) pause();
         return;
       }
       if (e.repeat) return;
@@ -3763,6 +3919,7 @@ window.sosaChiraq = (() => {
         if (i >= 0) takePerk(i);
       } else if (state === 'paused') resume();
       else if (state === 'dead') again();
+      else if (state === 'playing' && touch && swap() && on(takeButton())) change();
       else if (state === 'playing') {
         if (!touch) { if (e.button === 0) trigger = e.pointerId; } else {
           for (const one of [stick, sight]) {
@@ -3861,6 +4018,7 @@ window.sosaChiraq = (() => {
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
       carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
       drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, get blocked() { return blocked; }, cellOf,
+      swap, change, carried, takeButton, openBag, loot: () => loot, putDown, lastOne, ON_GROUND, BAG,
       bombs: () => bombs, fires: () => fires, shots: () => shots,
       whole() { const s = sheet(WORLD.w, WORLD.h); const ink = s.getContext("2d"); ink.drawImage(street, 0, 0); for (const q of [...PROPS].sort((a, b) => a.y - b.y)) { const m = propPicture(q); ink.drawImage(m, q.x - m.ox, q.y - Math.round(m.oy)); } return s; },
       mapButton: () => mapButton(),
