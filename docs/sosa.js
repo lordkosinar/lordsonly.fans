@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 52;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 53;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -936,7 +936,9 @@ window.sosaChiraq = (() => {
     }
     if (kind === 'ak') {
       return [box(at(1, 0, 1.9), [4, 0.95, 1.2], C.steel), box(at(7.4, 0, 1.8), [2.6, 1.05, 1.05], C.wood), tube(at(9, 0, 2.1), at(15.4, 0, 2.1), 0.6, C.steel), box(at(13.6, 0, 3.4), [0.4, 0.4, 1], C.steel),
-        tube(at(2.6, 0, 0.6), at(3.6, 0, -2), 0.95, C.black), tube(at(3.6, 0, -2), at(5.4, 0, -3.8), 0.9, C.black), box(at(-5.4, 0, 1), [2.8, 0.8, 1.3], C.wood)];
+        tube(at(4.2, 0, 0.6), at(5, 0, -2), 0.95, C.black), tube(at(5, 0, -2), at(7.6, 0, -5.2), 0.95, C.black), box(at(-5.6, 0, 1), [2.6, 0.8, 1.3], C.wood),
+        // The grip and the trigger
+        tube(at(-1, 0, 0.6), at(-2.7, 0, -4.2), 1, C.wood), tube(at(1.8, 0, 0.5), at(1.4, 0, -0.5), 0.45, C.steel, () => flat(C.steel, 0.6))];
     }
     if (kind === 'ar15') {
       return [box(at(1, 0, 1.9), [3.6, 0.85, 1.25], C.black, () => flat(C.black, 0.2)), box(at(7.2, 0, 2.1), [2.9, 0.95, 0.95], C.black, (q) => flat(C.black, Math.floor(q[0] * 1.3 + 40) % 2 ? 0.4 : 0.05)), tube(at(9.6, 0, 2.2), at(16.2, 0, 2.2), 0.5, C.steel), box(at(10.4, 0, 3.6), [0.4, 0.4, 1], C.black), tube(at(15, 0, 2.2), at(16.6, 0, 2.2), 0.75, C.black),
@@ -2928,8 +2930,8 @@ window.sosaChiraq = (() => {
     const itemPicture = (kind) => once(`item/${kind}`, () => {
       // Seen from the front, except for the weapons, which lie on their side
       if (MODELS[kind]) return render(MODELS[kind](), { w: 34, h: 26, ox: 17, oy: 22, yaw: kind === 'potion' ? 0 : Math.PI / 2, scale: { potion: 0.95, pill: 1.1, nuke: 1.05 }[kind] || 1, tilt: kind === 'lean' ? 0.45 : 0.25 });
-      const parts = TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], spas: [-4, 0, 6], ak: [-3, 0, 7], ar15: [-4, 0, 6], draco: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3], molotov: [0, 0, 3] }[kind] || [-3, 0, 6]);
-      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, molotov: 1.35, minigun: 1.2, ak: 1.15, deagle: 1.6, tec9: 1.45, tec9s: 1.15, vector: 1.45, vectors: 1.15, draco: 1.5, dracos: 1.15, ar15: 1.15 }[kind] || 1.3, tilt: 0.25 });
+      const parts = TWO[kind] ? [...weapon(TWO[kind], [-1, -2, 9.6]), ...weapon(TWO[kind], [-4, 2, 4])] : weapon(kind, { shotgun: [-5, 0, 6], spas: [-4, 0, 6], ak: [-3.6, 0, 7], ar15: [-4, 0, 6], draco: [-3, 0, 7], minigun: [-5, 0, 7], grenade: [0, 0, 3], molotov: [0, 0, 3] }[kind] || [-3, 0, 6]);
+      return render(parts, { w: 34, h: 26, ox: 17, oy: 20, scale: { glock: 1.7, grenade: 1.5, molotov: 1.35, minigun: 1.2, ak: 1.25, deagle: 1.6, tec9: 1.45, tec9s: 1.15, vector: 1.45, vectors: 1.15, draco: 1.5, dracos: 1.15, ar15: 1.15 }[kind] || 1.3, tilt: 0.25 });
     });
     const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', molotov: '#ff8a2b', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', mag: '#c9b35a', bag: '#ff4a55', xanny: '#9fd0ff', bling: '#ffcf3f' };
 
