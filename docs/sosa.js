@@ -47,7 +47,7 @@ window.sosaChiraq = (() => {
   // What the other things do, and what the player is told about them. drug: belongs to the drugs, all of them at once make the player fully geeked out.
   const EXTRAS = {
     potion: { name: 'POTION' },
-    pill: { name: 'PILL', drug: true, seconds: 20, more: 1.1, tell: 'Pill: you walk and shoot 10% faster for 20 seconds.' },
+    pill: { name: 'PILL', drug: true, seconds: 20, more: 1.1, next: 0.05, most: 1.2, tell: 'Pill: you walk and shoot 10% faster for 20 seconds.' },
     lean: { name: 'LEAN', drug: true, seconds: 10, slow: 0.6, heals: 10, tell: 'Lean: +10 health, and the Opps are 40% slower for 10 seconds.' },
     joint: { name: 'JOINT', drug: true, seconds: 10, tell: 'Joint: nothing can hurt you for 10 seconds.' },
     xanny: { name: 'XANNY BAR', tag: 'XANNY', drug: true, seconds: 12, steady: true, heals: 50, geeked: 75, tell: 'Xanny bar: it heals you slowly for 12 seconds.' },      // heals: health in all, geeked: with the skill Geeked Out, which does not make it longer
@@ -97,7 +97,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 50;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 51;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -2069,7 +2069,7 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2315,9 +2315,11 @@ window.sosaChiraq = (() => {
       if (item.kind === 'bag') { openBag(); return; }
       const extra = EXTRAS[item.kind];
       if (extra) {
+        // Another pill while the last one still works makes him faster, up to the most.
+        if (item.kind === 'pill') hero.rush = hero.fast > 0 ? Math.min(extra.most, hero.rush + extra.next) : extra.more;
         if (extra.drug && hero.almost) { hero.almost = false; hero.geek = true; }
         float(extra.name, hero.x - wide(extra.name) / 2, hero.y - 40, ITEM_LIGHT[item.kind]);
-        note = { text: extra.tell.replace(`${extra.seconds} seconds`, `${seconds(item.kind)} seconds`), until: time + 3.5 };
+        note = { text: extra.tell.replace(`${extra.seconds} seconds`, `${seconds(item.kind)} seconds`).replace('10%', `${Math.round(hero.rush * 100 - 100)}%`), until: time + 3.5 };
         sound.power();
         if (item.kind === 'pill') hero.fast = seconds('pill');
         if (item.kind === 'xanny') hero.xanny = seconds('xanny');
@@ -2407,7 +2409,7 @@ window.sosaChiraq = (() => {
     }
     function shoot() {
       const kind = gun(); const w = WEAPONS[kind];
-      const pace = hero.fast > 0 ? EXTRAS.pill.more : 1;
+      const pace = hero.fast > 0 ? hero.rush : 1;
       hero.wait = Math.max(hero.wait, -0.016) + w.wait / pace;       // what the last frame was late counts, so the pace is exact
       const angle = aim();
       if (touch && !hero.moving) hero.angle = angle;                // he stays turned to the one he shot at
@@ -2769,7 +2771,7 @@ window.sosaChiraq = (() => {
           if (hero.leap > 0.4) { hero.x += hero.jump[0] * dt; hero.y += hero.jump[1] * dt; }
         } else if (hero.moving) {
           hero.angle = Math.atan2(y, x);
-          const v = walking() * (hero.fast > 0 ? EXTRAS.pill.more : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
+          const v = walking() * (hero.fast > 0 ? hero.rush : 1) * (hero.mini > 0 ? PERKS.minigun.slow : 1);
           hero.x += x * v * dt; hero.y += y * v * dt;
           // Backwards when he shoots behind himself
           hero.step = (hero.step + dt * v * Math.min(1, l) * PACE * (hero.look > 0 && x * Math.cos(hero.shot) + y * Math.sin(hero.shot) < 0 ? -1 : 1) + STEPS) % STEPS;
