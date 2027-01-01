@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 57;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 58;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -142,6 +142,9 @@ window.sosaChiraq = (() => {
   // From the 7th minute there are not more Opps, but tougher ones: a place for one more of the police every 2 minutes.
   const HARDER = { from: 420, every: 120, police: [6, 10] };
   const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
+  // Nobody plays forever: from a random second between these two all the Opps hurt more, and every minute again so much more than in the last one. It has no end.
+  const RAGE = { from: [600, 720], every: 60, more: 0.15 };
+  const rage = (time, from) => (time < from ? 1 : (1 + RAGE.more) ** (1 + Math.floor((time - from) / RAGE.every)));
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
   // warning: so many seconds before it their truck is heard. apart: seconds between two of them, they leave the truck one after another
   const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 2 + wave, life: 13, speed: 50 };
@@ -670,8 +673,9 @@ window.sosaChiraq = (() => {
   };
   const number = (rows, colors) => (y, z, n) => (Math.abs(n[0]) > 0.3 && signAt(rows, (1.9 - y * Math.sign(n[0])) / 0.56, (17.6 - z) / 0.75) ? flat(colors, 0.2) : null);
   const zipper = (y, z, n) => (n[0] > 0.3 && Math.abs(y) < 0.4 ? flat(C.white, 0) : z < 9.8 ? flat(C.black, 0.1) : null);
-  const CHAIN = [...[-1, 1].map((s) => tube([2.6, s * 2.4, 20.4], [4.4, 0, 16.4], 0.55, C.gold)), ball([4.5, 0, 15.6], [0.8, 1.3, 1.3], C.gold)];
-  const iced = (vest) => (parts) => { vest(parts); parts.push(...CHAIN); };
+  // A new one for everybody: person() moves the parts while he walks, a shared one would rise over the heads.
+  const chain = () => [...[-1, 1].map((s) => tube([2.6, s * 2.4, 20.4], [4.4, 0, 16.4], 0.55, C.gold)), ball([4.5, 0, 15.6], [0.8, 1.3, 1.3], C.gold)];
+  const iced = (vest) => (parts) => { vest(parts); parts.push(...chain()); };
   /*
     rags: colour of the bandana, tied: over the hair (cap), around the forehead (band) or over the face (mask). weapon: what this one carries.
     baggy: wide jeans that fall over the shoes, shorts: bare legs under them and high socks, track: white stripes on the arms and on the legs.
@@ -2235,7 +2239,7 @@ window.sosaChiraq = (() => {
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0 };
       combo = { count: 0, left: 0 };
-      clock = { snitch: 0.6, fein: FEIN.first, runners: between(...RUNNERS.from), police: 20, quiet: 0, ways: 0, second: 1, throwable: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
+      clock = { snitch: 0.6, fein: FEIN.first, runners: between(...RUNNERS.from), rage: between(...RAGE.from), police: 20, quiet: 0, ways: 0, second: 1, throwable: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
       wave = 0; guests = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       if (ground.width !== WORLD.w || ground.height !== WORLD.h) { ground.width = WORLD.w; ground.height = WORLD.h; }
@@ -2701,7 +2705,7 @@ window.sosaChiraq = (() => {
       note = { text: `You are back. The joint protects you for ${seconds('joint')} seconds.`, until: time + 4 };
       sound.level();
     }
-    const blow = (opp) => (opp.kind === 'gang' && opp.armed ? GANG.bat : HITS[opp.kind] * (opp.armed ? ARMED : 1));
+    const blow = (opp) => (opp.kind === 'gang' && opp.armed ? GANG.bat : HITS[opp.kind] * (opp.armed ? ARMED : 1)) * rage(time, clock.rage);
     function struck(opp, whom) {
       if (whom !== hero) {
         whom.health -= blow(opp); whom.hurt = 0.3;
