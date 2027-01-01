@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 59;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 60;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -143,7 +143,7 @@ window.sosaChiraq = (() => {
   const HARDER = { from: 420, every: 120, police: [6, 10] };
   const mostPolice = (time) => (time < HARDER.from ? HARDER.police[0] : Math.min(HARDER.police[1], HARDER.police[0] + 1 + Math.floor((time - HARDER.from) / HARDER.every)));
   // Nobody plays forever: from a random second between these two all the Opps hurt more, and every 2 minutes again so much more than before. It has no end.
-  const RAGE = { from: [600, 720], every: 120, more: 0.15 };
+  const RAGE = { from: [570, 630], every: 120, more: 0.15 };
   const rage = (time, from) => (time < from ? 1 : (1 + RAGE.more) ** (1 + Math.floor((time - from) / RAGE.every)));
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
   // warning: so many seconds before it their truck is heard. apart: seconds between two of them, they leave the truck one after another
