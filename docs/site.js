@@ -377,7 +377,7 @@ function playAgain(command) {
   return row('', again);
 }
 
-const gameJuelz = () => playGame('game juelz', 'juelz.js?v=1', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
+const gameJuelz = () => playGame('game juelz', 'juelz.js?v=2', (settings) => window.uptownCruise({ ...settings, music: 'juelz.mp3' }), parked);
 const gameSosa = () => playGame('game sosa', 'sosa.js?v=67', (settings) => window.sosaChiraq({ ...settings, ladder: 'https://sosa-ladder.igainz.workers.dev' }), survived);
 
 function survived(result) {
@@ -398,20 +398,16 @@ function survived(result) {
   ]);
 }
 
-function parked({ money, bags, bling, best, whole, lives }) {
-  const dollars = (n) => `$${n.toLocaleString('en-US')}`;
-  let record = 0;
-  try {
-    record = Number(localStorage.getItem('cruise')) || 0;
-    if (money > record) localStorage.setItem('cruise', money);
-  } catch { /* private window: no record */ }
+function parked({ rides, points, meters, cash, bricks, record }) {
+  const number = (n) => n.toLocaleString('en-US');
+  if (!rides) { print('game juelz', [line('The car stayed in the garage.'), playAgain('game juelz')]); return; }
   print('game juelz', [
-    line(whole ? 'Parked uptown. There was never any police.' : lives ? 'You left before the ride was over.' : 'The ladies had the right of way.'),
-    row('collected', dollars(money)),
-    row('bags', String(bags)),
-    row('bling', String(bling)),
-    row('best streak', String(best)),
-    row('your record', money > record ? `${dollars(money)}, new` : dollars(record)),
+    line(rides > 1 ? `${rides} rides through Harlem. Your best points and distance, all the loot:` : 'Your ride through Harlem:'),
+    row('points', number(points)),
+    row('distance', `${(meters / 1609.34).toFixed(1)} miles`),
+    row('cash', `$${number(cash)}`),
+    row('bricks', number(bricks)),
+    row('your record', number(record)),
     playAgain('game juelz'),
   ]);
 }
