@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 56;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 57;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -1585,6 +1585,12 @@ window.sosaChiraq = (() => {
     const start = cellOf(x, y);
     way[start] = 0;
     let edge = [start];
+    // Close to a wall his own cell and all cells around it can be closed, so the way also starts from every open cell near him that he sees.
+    const ci = start % GRID.w; const cj = (start - ci) / GRID.w;
+    for (let v = Math.max(0, cj - 3); v <= Math.min(GRID.h - 1, cj + 3); v++) for (let u = Math.max(0, ci - 3); u <= Math.min(GRID.w - 1, ci + 3); u++) {
+      const at = v * GRID.w + u; const px = GRID.x + (u + 0.5) * CELL; const py = GRID.y + (v + 0.5) * CELL;
+      if (at !== start && !blocked[at] && free(x, y, px, py, 3) === 1) { way[at] = Math.hypot(px - x, py - y) / CELL; edge.push(at); }
+    }
     while (edge.length) {
       const next = [];
       for (const at of edge) {
@@ -1611,7 +1617,7 @@ window.sosaChiraq = (() => {
       if (dx && dy && (blocked[at + dx] || blocked[k - dx])) continue;
       if (way[k] < best) { best = way[k]; to = [GRID.x + (u + 0.5) * CELL, GRID.y + (v + 0.5) * CELL]; }
     }
-    return to;
+    return way[at] <= best ? null : to;                  // nothing around is closer: from here he walks straight
   }
 
   /* ---------- Letters ---------- */
@@ -2222,7 +2228,7 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
@@ -2271,9 +2277,10 @@ window.sosaChiraq = (() => {
     // Whether the player picks it up just by walking over it. Another weapon than a Glock changes only when he says so.
     function wants({ kind }) {
       if (kind === 'mag') return roomy();
+      if (kind === 'potion') return hero.health < hero.full;
       if (!WEAPONS[kind]) return true;
       if (hero.mini > 0 || hero.car > 0) return false;
-      if (WEAPONS[kind].throws) return !WEAPONS[hero.weapon].throws;
+      if (WEAPONS[kind].throws) return !WEAPONS[hero.weapon].throws && !hero.pocket;
       return carried().weapon === kind ? roomy() : bare();
     }
     // The weapon on the ground that he can change for his own
@@ -2443,7 +2450,7 @@ window.sosaChiraq = (() => {
       const rates = { ...(only || RATES.fromOpp) };
       if (!only) for (const [kind, { opp: rate }] of Object.entries(power().drops || {})) rates[kind] = rate;
       if (!only && hero.health < hero.full * 0.4) rates.potion += RATES.lowHealth;
-      if (opp.kind === 'police') for (const drug of DRUGS) delete rates[drug];
+      if (opp.kind === 'police' || opp.kind === 'gang') for (const drug of DRUGS) delete rates[drug];
       const kind = chosen(rates, 1);
       if (kind && !crowded(kind) && !heaped(kind, opp.x, opp.y)) putDown(kind, opp, 14);
     }
@@ -2491,11 +2498,19 @@ window.sosaChiraq = (() => {
         return;
       }
       if (!WEAPONS[item.kind].throws) { arm(item.kind, full(item.kind)); return; }
-      hero.before = { weapon: hero.weapon, ammo: hero.ammo };
-      hero.weapon = item.kind; hero.ammo = full(item.kind); hero.wait = 0.15;
       const { name } = WEAPONS[item.kind];
+      // Whoever is shooting goes on, the throwable comes into the hand when he lets go.
+      hero.pocket = item.kind;
+      if (shooting()) note = { text: `${name}: let go of ${touch ? 'the right stick' : trigger !== null ? 'the button' : 'Space'} to take it in your hand.`, until: time + 3 };
       float(name, hero.x - wide(name) / 2, hero.y - 40, '#ffcf3f');
       sound.pick();
+    }
+
+    const shooting = () => Boolean(firing || trigger !== null || sight.id !== null || tapped);
+    function unpack() {
+      if (!hero.pocket || shooting() || hero.mini > 0 || hero.car > 0) return;
+      hero.before = { weapon: hero.weapon, ammo: hero.ammo };
+      hero.weapon = hero.pocket; hero.ammo = full(hero.pocket); hero.wait = 0.15; hero.pocket = null;
     }
 
     // A crooked line of light from one place to another
@@ -2523,7 +2538,7 @@ window.sosaChiraq = (() => {
       bits.push({ ring: true, colors, r: 120, x: hero.x, y: hero.y, age: -0.12, life: 0.5 });
       if (!calm) shake = 18;
       sound.nuke(); sound.zap();
-      setDrugs(() => 0);
+      setDrugs(() => 0); hero.xanny = 0;
       hero.health = hero.full;
     }
     // How many pills work together shows in the sign, in the waves and in the light around the player.
@@ -2570,10 +2585,10 @@ window.sosaChiraq = (() => {
       hero.target = least < 1e9 ? hero.next : null;
       return angle;
     }
-    function shoot() {
+    function shoot(late = 0.016) {
       const kind = gun(); const w = WEAPONS[kind];
       const pace = hero.fast > 0 ? hero.rush : 1;
-      hero.wait = Math.max(hero.wait, -0.016) + w.wait / pace;       // what the last frame was late counts, so the pace is exact
+      hero.wait = Math.max(hero.wait, -late) + w.wait / pace;       // what the last frame was late counts, so the pace is exact
       const angle = aim();
       if (w.throws) {
         bombs.push({ kind, x: hero.x, y: hero.y, z: 18, vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed, vz: 62, age: 0 });
@@ -2714,6 +2729,7 @@ window.sosaChiraq = (() => {
     function finishRound() {
       last = { points: Math.round(score.points), seconds: Math.floor(time), opps: score.opps, snitches: score.snitches, feins: score.feins, gang: score.gang, police: score.police, level, isRecord: score.points > record };
       if (last.isRecord) { record = last.points; try { localStorage.setItem('sosa', record); } catch { /* private window */ } }
+      if (last.points > reached) { reached = last.points; store({ 'sosa-fits': reached }); }       // also a fit that came with the last shot
       if (!best || last.points > best.points) best = last;
       if (player) post(last);
     }
@@ -2730,7 +2746,22 @@ window.sosaChiraq = (() => {
     let player = null;             // { name, token }
     let rank = 0;
     let posted = '';               // what the end card says about the last round
-    let begun = null;              // the server knows when the round began
+    let begun = null;              // this round on the server: { ended, ready: when the server heard of it, 0 when it did not }
+    let saving = Promise.resolve(); // the score before this one, a new round would cover it on the server
+    const rest = (ms) => new Promise((go) => { setTimeout(go, ms); });
+    // Without a connection it is tried again during the whole round.
+    function begin() {
+      const { token } = player; const one = { ended: false };
+      one.ready = (async () => {
+        await saving;
+        for (let after = 0; after < 5; after += one.ended ? 1 : 0) {
+          try { await ask('round', { token }); return performance.now(); } catch (error) { if (error.status && error.status < 500) return 0; }
+          await rest(one.ended ? 1500 : 3000);
+        }
+        return 0;
+      })();
+      return one;
+    }
     try { player = (ladder && JSON.parse(localStorage.getItem('sosa-player'))) || null; } catch { /* private window */ }
     const store = (values) => { for (const [key1, value] of Object.entries(values)) try { if (value) localStorage.setItem(key1, value); else localStorage.removeItem(key1); } catch { /* private window */ } };
     // What the server remembers is added to what this browser knows.
@@ -2744,15 +2775,22 @@ window.sosaChiraq = (() => {
       try { adopt(await ask('me', mine())); } catch (error) { if (error.status === 401) { player = null; store({ 'sosa-player': '' }); if (state === 'choose') openName(); } throw error; }
     }
     function hello() { if (!ladder) return; if (player) sync().catch(() => {}); else openName(); }
-    async function post(round) {
+    function post(round) { saving = send(round).catch(() => {}); }
+    async function send(round) {
       posted = 'SAVING'; const { points, seconds: lasted, opps: killed, level: height } = round; const about = { ...mine(), points, seconds: lasted, opps: killed, level: height, fit: OUTFITS[outfit].id };
-      const start1 = begun;
-      for (let again1 = 0; again1 < 3; again1++) {
-        try {
-          await start1; const data = await ask('score', about); adopt(data);
-          if (last === round) posted = data.rank ? `RANK ${data.rank}` : 'NOT YET';
-          return;
-        } catch (error) { if (error.status) break; await new Promise((go) => { setTimeout(go, 1500); }); }
+      const one = begun; if (one) one.ended = true;
+      const heard = one ? await one.ready : 0;
+      if (heard) {
+        // The server takes only as many seconds as passed since it heard of the round. When it heard late, the score waits for it.
+        const early = lasted * 950 - 3000 - (performance.now() - heard);
+        if (early > 0) await rest(Math.min(early + 300, 120000));
+        for (let again1 = 0; again1 < 3; again1++) {
+          try {
+            const data = await ask('score', about); if (player && player.token === about.token) adopt(data);
+            if (last === round) posted = data.rank ? `RANK ${data.rank}` : 'NOT YET';
+            return;
+          } catch (error) { if (error.status) break; await rest(1500); }
+        }
       }
       if (last === round) posted = 'NOT SAVED';
     }
@@ -2793,7 +2831,7 @@ window.sosaChiraq = (() => {
       }
       guests = another();
       chosenPerk = 0; shake = 0; flash = Math.min(flash, 0.3);
-      state = 'perks'; since = 0;
+      state = 'perks'; since = 0; sure = -1;
       sound.level();
     }
     function useLoot(kind) {
@@ -2818,7 +2856,7 @@ window.sosaChiraq = (() => {
       for (let left = Math.min(skills ? SKILL_CARDS : 2, Object.keys(pool).length); left > 0; left--) { const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || Object.keys(pool)[0]; offers.push(kind); delete pool[kind]; }
       guests = another();
       chosenPerk = 0; shake = 0; flash = Math.min(flash, 0.3);
-      state = 'perks'; since = 0;
+      state = 'perks'; since = 0; sure = -1;
       sound.level();
     }
     function useSkill(kind) {
@@ -2957,7 +2995,9 @@ window.sosaChiraq = (() => {
           if (Array.isArray(tapped)) hero.angle = tapped[0];
           // A throwable flies when the finger lets go, so there is time to aim.
           const holds = sight.id !== null && !WEAPONS[gun()].throws;
-          if (hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0) { shoot(); tapped = false; }
+          // The fastest weapons shoot more than once in a long frame.
+          for (let n = 0; n < 4 && hero.leap <= 0.4 && (firing || trigger !== null || holds || tapped) && hero.wait <= 0; n++) { const threw = WEAPONS[gun()].throws; shoot(dt); tapped = false; if (threw) break; }
+          unpack();
         }
         for (const f of friends) help(f, dt);
       }
@@ -3574,7 +3614,7 @@ window.sosaChiraq = (() => {
       menu.on = i;
       if (!mapOpen(i)) { sound.no(); return; }
       const mine1 = menu; mine1.busy = true;
-      await makeStreet(i); if (state === 'over') return;
+      await makeStreet(i); if (state !== 'choose' || menu !== mine1) return;       // he went away while it was painted
       ground1 = i; useMap(i); reset(); store({ 'sosa-map': i }); sound.go();
       if (menu === mine1) menu = null;
     }
@@ -3657,6 +3697,7 @@ window.sosaChiraq = (() => {
         player = { name: data.name, token: data.token }; store({ 'sosa-player': JSON.stringify(player) });
         adopt(data);
         if (!unlocked(outfit)) outfit = 0;
+        if (!mapOpen(ground1)) { await makeStreet(0); if (state !== 'choose') return; ground1 = 0; useMap(0); reset(); store({ 'sosa-map': 0 }); }
         if (menu === m) { m.busy = false; m.good = true; m.note = m.fresh ? 'WELCOME TO O BLOCK' : 'WELCOME BACK'; m.until = since + 1; }
         sound.level();
       } catch (error) {
@@ -3769,11 +3810,11 @@ window.sosaChiraq = (() => {
       pen.fillStyle = 'rgb(6 4 12 / 0.62)'; pen.fillRect(0, 0, W, H);
       // On a narrow screen the skills lie one under another.
       const skills = Boolean(loot || SKILLS[offers[0]]); const many = offers.length; const narrow = skills && W < 300;
-      const gap = 7; const w = narrow ? Math.min(W - 16, 200) : Math.min(Math.floor((W - 14 - (many - 1) * gap) / many), 124); const h = narrow ? 69 : skills ? 122 : 100;
+      const gap = 7; const w = narrow ? Math.min(W - 16, 200) : Math.min(Math.floor((W - 14 - (many - 1) * gap) / many), 124); const h = narrow ? 69 : skills ? 122 : Math.max(100, ...offers.map((kind) => 66 + wrap(PERKS[kind].name, 2, w - 8).length * 13 + wrap(PERKS[kind].text, 1, w - 12).length * 8));
       const high = narrow ? many * (h + 10) - 10 : h;
       const top = Math.round((H - high) / 2) + (H > W ? 12 : narrow || !skills ? -10 : 8);
       middle(pen, loot ? EXTRAS.bag.name : `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', 3);
-      middle(pen, loot ? 'TAKE ONE CARD' : skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
+      middle(pen, since < sure ? 'TAP X AGAIN TO END THE ROUND' : loot ? 'TAKE ONE CARD' : skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
       perkCards = offers.map((kind, i) => {
         const skill = SKILLS[kind]; const p = skill || PERKS[kind]; const on = i === chosenPerk || touch;
         const x = narrow ? Math.round((W - w) / 2) : Math.round(W / 2 - (many * (w + gap) - gap) / 2 + i * (w + gap)); const y = narrow ? top + i * (h + 10) : top;
@@ -3824,7 +3865,7 @@ window.sosaChiraq = (() => {
     let deck = null;               // the part that is heard: { track, from, start, end, source }
     let ready = null;              // the part that waits for its turn
     let loading = false;
-    let failures = 0;
+    let failures = 0; let retry = 0;       // after a failure it waits longer and longer, at most 30 seconds
     function nextTrack(before1) {
       if (!queue.length) {
         queue = TRACKS.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((t) => t[1]);
@@ -3850,7 +3891,7 @@ window.sosaChiraq = (() => {
         const buffer = await new Promise((done, failed) => { const p = audio.decodeAudioData(bytes.slice(i < 3000 ? i : 0).buffer, done, failed); if (p) p.catch(failed); });
         ready = { track, from, buffer };
         failures = 0;
-      } catch { failures++; }
+      } catch { failures++; retry = performance.now() + Math.min(30, 2 ** failures) * 1000; }
       loading = false;
       turnTable();
     }
@@ -3858,7 +3899,7 @@ window.sosaChiraq = (() => {
     function turnTable() {
       if (!audio || state === 'over') return;
       const now = audio.currentTime;
-      if (!ready && !loading && failures < 4 && (!deck || deck.end - now < 25)) loadPart();
+      if (!ready && !loading && performance.now() >= retry && (!deck || deck.end - now < 25)) loadPart();
       if (!ready || (deck && now < deck.end - FADE - 1)) return;
       const { track, from, buffer } = ready;
       ready = null;
@@ -4024,6 +4065,7 @@ window.sosaChiraq = (() => {
       if (state === 'paused') { draw(now); return; }
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(loot ? (touch ? (W < 300 ? '' : 'Tap one card.') : 'Left and right arrows choose, Space takes one card.') : SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
+      words.style.bottom = state === 'playing' && touch && H > W && swap() ? `${Math.ceil((H - takeButton().y + 5) * scale)}px` : '';       // not over the button
       if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
@@ -4036,15 +4078,15 @@ window.sosaChiraq = (() => {
       sound.go();
       reset();
       state = 'playing'; since = 0; letGo();
-      posted = ''; begun = player ? ask('round', { token: player.token }).catch(() => {}) : null;
+      posted = ''; begun = player ? begin() : null;
     }
     function pick(i) { if (i !== outfit) { outfit = i; since = 0.3; sound.choose(); } }
     function again() { if (state === 'dead' && since > 0.9) { state = 'choose'; since = 0; firing = false; } }
     function pause() {
       if (state !== 'playing') return;
-      state = 'paused'; letGo();
+      state = 'paused'; letGo(); paused = performance.now();
       hush();
-      say(touch ? 'Tap to go on.' : 'P or Space goes on, Escape goes back to the outfits.');
+      say(touch ? 'Tap to go on. The cross ends the round.' : 'P or Space goes on, Escape goes back to the outfits.');
     }
     function resume() {
       if (state !== 'paused') return;
@@ -4053,12 +4095,18 @@ window.sosaChiraq = (() => {
     }
 
     // The cross and Escape: out of a menu, out of a round to the outfits, and only from there out of the game.
+    let paused = 0;
+    let sure = -1;                 // until then another tap on the cross ends the round from the cards
     function back() {
       close.blur();                // otherwise Space would press it again
       if (menu && menu.kind === 'pin' && !menu.busy) { menu = { ...menu, kind: 'name', text: menu.name, note: '' }; return; }
       if (menu && !menu.must) { menu = null; return; }
       if (state === 'arriving') { finish(); return; }
       if (state === 'choose') { if (since > 0.45) finish(); return; }              // a double tap must not leave the game
+      // On a phone the cross is also the pause, only the second tap ends the round.
+      if (touch && state === 'playing') { pause(); return; }
+      if (touch && state === 'paused' && performance.now() - paused < 500) return;      // a double tap
+      if (touch && state === 'perks' && since > sure) { sure = since + 3; return; }
       if (state === 'playing' || state === 'paused' || state === 'perks') finishRound();
       state = 'choose'; since = 0; siren = shake = flash = 0; swipe = null; glide = 0; letGo();
       wake();
