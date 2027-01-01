@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
-  const VERSION = 62;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 63;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -154,13 +154,20 @@ window.sosaChiraq = (() => {
     takes: no hit takes more than this part of his life, also a nuke, a whole ride in the Audi or Fully Geeked Out. wild: under this part of his life he is angry.
     Reward: a choice of one skill, points, mags around him and the chance of a duffle bag like from SWAT (BAG).
   */
-  const BOSS = { from: 11, roll: 30, base: 4, level: 1, minute: 1, most: 40, calm: 5, takes: 0.2, wild: 0.5, size: 2, mags: 5, magLife: 30 };
+  const BOSS = { from: 11, roll: 30, base: 4, level: 1, minute: 1, most: 40, calm: 5, takes: 0.2, wild: 0.5, size: 2, mags: 5, magLife: 30,
+    guns: [0.75, 0.5, 0.25], gunLife: 20 };      // when his life falls under these parts he drops a weapon, so that nobody has to finish him with a Glock
   // By the id of the map. warn: seconds in which he shows what comes, reach: pixels to the sides, up and down it is less. rush: runs straight on, against a wall he is stunned
   const BOSSES = {
     oblock: {
       name: 'THE KING', life: 200, speed: 46, fast: 56, color: '#ffcf3f',
       swing: { damage: 25, reach: 50, warn: 0.6, wait: 0.9 },
       rush: { damage: 40, speed: 215, warn: 1, again: 0.5, every: [5, 3.5], near: 60, far: 260, past: 90, wide: 20, stun: 2 },
+    },
+    // toss: bottles at the player, in front of him and beside him, the circles show where they fall. fire: damage of every tick to whoever stands in it. keeps: how far from the player he wants to be
+    downtown: {
+      name: 'THE PUSHA', life: 240, speed: 56, fast: 66, color: '#9fb4ff', keeps: [100, 165], feins: 4,
+      swing: { damage: 30, reach: 46, warn: 0.55, wait: 1 },
+      toss: { damage: 45, warn: 0.6, fly: 1, reach: 32, count: [3, 4], every: [4.6, 3.4], far: 280, fire: { seconds: 4, damage: 8, tick: 0.5 } },
     },
   };
   const bossChance = (level, minutes) => (level < BOSS.from ? 0 : Math.min(BOSS.most, BOSS.base + (level - BOSS.from) * BOSS.level + minutes * BOSS.minute));
@@ -263,6 +270,7 @@ window.sosaChiraq = (() => {
     wood: ramp('351b0c 5e3415 8a5325 b57b3f'),
     navy: ramp('0a1026 131d42 1f2f63 304887 4c69ae'),
     black: ramp('08080e 12121b 1e1f2c 2f3143 484b62'),
+    check: ramp('0b0e20 161b36 272e52 434a6c 73788f a3a7b6 d6d9e6'), durag: ramp('08090f 0e101a 171a28 242839 3a3f54'),
     gray: ramp('23242e 3b3d4a 585b6b 7c8091 a6aab8'),
     green: ramp('0c1f12 18381f 28582f 3f7f43 6cab62'),
     olive: ramp('1a200c 303b16 4c5c22 6f8436 9db257'),
@@ -717,8 +725,30 @@ window.sosaChiraq = (() => {
       ...[-1, 0, 1].map((s) => tube([5.3, s * 1.6, 13.4], [5.3, s * 1.8, 15], 0.55, C.gold, () => flat(C.gold, 0.3)))];
   }
   const kingTop = (parts) => { loose(C.black, zipper)(parts); parts.push(...kingChain()); };
+  // The Pusha: a suit of navy, blue and grey squares, a dark durag, white sneakers
+  function checks(u, v, level) {
+    const size = 1.9; const i = Math.floor(u / size + 60); const j = Math.floor(v / size + 60); const c = chance(i * 7.3 + j * 19.1);
+    // Every second one is dark. The colour counts more than the light, so that the squares stay squares.
+    const tone = (i + j) % 2 ? [0.12, 0.2, 0.33][Math.floor(c * 3)] : [0.33, 0.48, 0.62, 0.76][Math.floor(c * 4)];
+    return flat(C.check, tone - level + (level - 0.62) * 0.3);
+  }
+  const checked = (radius) => (q, n, level) => checks(Math.atan2(q[1], q[0]) * radius, q[2], level);
+  function checkedJacket(parts) {
+    const cloth = (up) => (q, n, level) => {
+      const z = q[2] + up; const y = q[1]; const beside = Math.abs(y);
+      if (n[0] > 0.3) {
+        if (beside < 0.35) return Math.abs(((z + 20) % 2.6) - 1.3) < 0.4 ? flat(C.white, 0) : flat(C.check, -0.5);            // snaps
+        if (beside > 1.7 && beside < 4.3 && (Math.abs(z - 17.4) < 0.22 || (Math.abs(beside - 3) < 0.35 && Math.abs(z - 16.9) < 0.3))) return flat(C.check, z > 17.1 ? -0.5 : 0.5);
+      }
+      if (z < 9.2) return flat(C.gray, 0.05);                 // the hem of a grey tee
+      return checks(n[0] > 0 ? y : y + 31, z, level);
+    };
+    parts.push(ball([0, 0, 16.2], [4.2, 5.9, 6.1], C.check, cloth(16.2)), ball([0, 0, 11.8], [4.4, 5.9, 3.9], C.check, cloth(11.8)));
+    parts.push(tube([1.4, -2.8, 21.3], [3.4, -1, 19.2], 0.9, C.check, () => flat(C.check, -0.3)), tube([1.4, 2.8, 21.3], [3.4, 1, 19.2], 0.9, C.check, () => flat(C.check, -0.22)), ball([-0.9, 0, 21.2], [3.2, 4, 1.4], C.check, () => flat(C.check, -0.25)));
+  }
   // The bosses, in the order of BOSSES
-  const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, top: C.black, vest: kingTop, long: true, wide: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' }];
+  const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, top: C.black, vest: kingTop, long: true, wide: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' },
+    { skin: C.skin, rag: C.durag, goatee: C.hair, sleeve: C.check, vest: checkedJacket, long: true, wide: true, checked: true, pants: C.check, baggy: true, shoes: C.white, laces: C.gray }];
   const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
 
   /*
@@ -765,7 +795,7 @@ window.sosaChiraq = (() => {
       } else if (look.baggy) {
         // Folds pile up over the shoes
         const denim = (low) => (q, n) => flat(look.pants, (low && Math.abs(((q[2] + 20) % 1.7) - 0.8) < 0.3 ? -0.2 : 0) + (n[0] > 0.5 ? 0.1 : 0) + (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.2);
-        parts.push(tube(hip, knee, legWidth, look.pants, denim()), tube(knee, foot.map((v, i) => v + [0.2, 0, 0.7][i]), 2.85, look.pants, denim(true)));
+        parts.push(tube(hip, knee, legWidth, look.pants, look.checked ? checked(2.9) : denim()), tube(knee, foot.map((v, i) => v + [0.2, 0, 0.7][i]), 2.85, look.pants, look.checked ? checked(2.9) : denim(true)));
       } else if (stripe) parts.push(tube(hip, knee, 2.6, look.pants, stripe), tube(knee, foot, 2.3, look.pants, stripe));
       else parts.push(tube(hip, knee, legWidth, look.pants, look.camo || look.washed || look.stitched ? cloth : undefined), tube(knee, foot, legWidth * (look.torn ? 0.8 : 0.92), look.torn ? look.skin : look.pants, look.torn ? dirty : look.stitched ? (q, n, level) => cloth(q, n, level, true) : cloth));
       if (look.boots) parts.push(tube([foot[0] + 0.3, foot[1], 3 + up], [foot[0] + 0.3, foot[1], 1.8 + up], 1.9, C.wheat));
@@ -817,7 +847,7 @@ window.sosaChiraq = (() => {
       if (look.bare) parts.push(tube(shoulder, elbow, 1.35, look.skin, dirty), tube(elbow, hand, 1.2, look.skin, dirty));
       else if (look.tank) parts.push(ball(shoulder, [2.2, 2, 2.1], look.skin), tube(shoulder, elbow, 1.85, look.skin, inked), tube(elbow, hand, 1.55, look.skin, inked));
       else if (look.wide) {
-        const line = look.track ? (q, n) => (n[1] * s > 0.2 && Math.abs(Math.abs(q[0]) - 0.75) < 0.34 ? flat(C.white, 0.1) : undefined) : undefined;
+        const line = look.checked ? checked(2.3) : look.track ? (q, n) => (n[1] * s > 0.2 && Math.abs(Math.abs(q[0]) - 0.75) < 0.34 ? flat(C.white, 0.1) : undefined) : undefined;
         parts.push(tube(shoulder, elbow, 2.4, sleeve, line), tube(elbow, hand.map((v, i) => mix(elbow[i], v, 0.85)), 2.05, sleeve, line));
       }
       else if (look.long || look.police) {
@@ -906,6 +936,7 @@ window.sosaChiraq = (() => {
       parts.push(ball(at(-0.6, 0, 1.4), [4.2, 4.2, 4], look.wild));
       for (let i = 0; i < 11; i++) { const c = chance(i * 5 + look.bare); const a = (i + c) / 11 * TAU; if (Math.cos(a) > 0.75) continue; parts.push(tube(at(Math.cos(a) * 3 - 0.6, Math.sin(a) * 3.2, 3), at(Math.cos(a) * (5.2 + c * 1.6) - 0.6, Math.sin(a) * (5.2 + c * 1.6), 1 + c * 6), 0.9, look.wild, () => flat(look.wild, i % 2 ? 0.12 : -0.15))); }
     } else if (look.bald) { /* only the skin */ } else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair, look.braids ? (q, n) => flat(C.hair, Math.floor(q[1] * 1.1 + 40) % 2 ? 0.3 : -0.2) : undefined));
+    if (look.goatee) parts.push(ball(at(3.1, 0, -4.1), [1.5, 1.7, 1.6], look.goatee, () => flat(look.goatee, -0.1)), ...[-1, 1].map((s) => ball(at(1.3, s * 3.1, -2.6), [1.6, 0.9, 1.5], look.goatee, () => flat(look.goatee, -0.1))));
     if (look.beard) parts.push(ball(at(1.6, 0, -3.2), [2.7, 3, 2.6], look.beard, (q) => (q[2] > 1 ? null : flat(look.beard, noise(q[1] * 2 + 7, q[2] * 2) > 0.5 ? 0.15 : -0.1))));
     if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
     if (look.braids) for (const s of [-1, 0, 1]) parts.push(tube(at(-3.4, s * 2.2, 0), at(-4.4, s * 2.8, -5.6), 0.8, C.hair, (q) => flat(C.hair, Math.floor(q[2] * 1.2 + 40) % 2 ? 0.3 : -0.1)));
@@ -1019,12 +1050,12 @@ window.sosaChiraq = (() => {
       return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack, tool: looks(kind, who).weapon || (armed ? (kind === 'snitch' ? 'bat' : 'baton') : null) }), { ...FRAME, yaw: a / 8 * TAU, lean });
     });
   }
-  // pose: a step of his walk, or lift, swing, stun
+  // pose: a step of his walk, or lift, swing, stun, throw
   const grown = (frame) => Object.fromEntries(Object.entries(frame).map(([key, v]) => [key, v * BOSS.size]));
   function bossPicture(who, angle, pose) {
     const a = side(angle, 8);
     return once(`boss${who}/${a}/${pose}`, () => render(person(KINGS[who], {
-      walk: typeof pose === 'number' ? pose / STEPS : null, punch: { lift: 0.15, swing: 1 }[pose] || 0, slack: pose === 'stun' ? 1 : 0, tool: pose === 'stun' ? null : KINGS[who].weapon, stride: 5.4,
+      walk: typeof pose === 'number' ? pose / STEPS : null, punch: { lift: 0.15, swing: 1 }[pose] || 0, slack: pose === 'stun' ? 1 : 0, hold: pose === 'throw' ? 'molotov' : null, tool: pose === 'stun' ? null : KINGS[who].weapon, stride: 5.4,
     }), { ...grown(FRAME), scale: BOSS.size, yaw: a / 8 * TAU }));
   }
   function fallenPicture(key, look, angle, far, size = 1) {
@@ -2260,6 +2291,7 @@ window.sosaChiraq = (() => {
     const another = () => { const all = OUTFITS.map((_, i) => i).filter((i) => i !== outfit && unlocked(i)).sort(() => Math.random() - 0.5); return Array.from({ length: power().gang || 1 }, (_, i) => all[i % all.length]); };
     let level; let exp; let loot = null; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
+    let tossed = [];               // the bottles of a boss in the air
     let prize = '';                // the name of the boss whose skill is being chosen
     let last = null;               // result of the last finished round
     let best = null;               // the best round since the game was opened
@@ -2268,10 +2300,10 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0, thrown: null, rammed: false };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, burnt: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0, thrown: null, rammed: false };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
-      opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
+      opps = []; shots = []; bombs = []; fires = []; tossed = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0, bosses: 0 };
       combo = { count: 0, left: 0 };
@@ -2437,25 +2469,37 @@ window.sosaChiraq = (() => {
     function bossComes() {
       const at = gate(); const id = MAPS[ground1].id; const about = BOSSES[id];
       clock.boss.id = 'here'; clock.boss.banner = 2.6;
-      opps.push({ kind: 'boss', who: Object.keys(BOSSES).indexOf(id), about, x: at[0], y: at[1], speed: about.speed, armed: true, life: about.life, full: about.life, angle: Math.atan2(hero.y - at[1], hero.x - at[0]), step: 0, punch: 0, wait: 0.5, hurt: 0, vx: 0, vy: 0, sway: 0, far: 0, act: '', left: 0, rush: 2.5, again: 0, wild: false });
+      opps.push({ kind: 'boss', who: Object.keys(BOSSES).indexOf(id), about, x: at[0], y: at[1], speed: about.speed, armed: true, life: about.life, full: about.life, angle: Math.atan2(hero.y - at[1], hero.x - at[0]), step: 0, punch: 0, wait: 0.5, hurt: 0, vx: 0, vy: 0, sway: 0, far: 0, act: '', left: 0, rush: 2.5, again: 0, guns: 0, wild: false });
       note = { text: `${about.name} is here. Only the Feins still come.`, until: time + 4 };
       if (!calm) shake = Math.max(shake, 7);
       sound.king();
+    }
+    // A free place near him in this direction, where the player can walk
+    function freePlace(o, angle, far) {
+      for (let k = 0; k < 14; k++) {
+        const a = angle + k * 0.5; const r = far * (1 - k * 0.05); const x = o.x + Math.cos(a) * r; const y = o.y + Math.sin(a) * r * 0.8;
+        if (x > 14 && x < WORLD.w - 14 && y > TOP + 10 && y < FLOOR - 10 && !blocked[cellOf(x, y)] && way[cellOf(x, y)] < 1e8) return { x, y };
+      }
+      return { x: o.x, y: o.y };
+    }
+    // One weapon for every part of BOSS.guns under which his life fell, with the same shares as from the Opps. It falls towards the player.
+    function bossDrops(o) {
+      while (o.life > 0 && o.guns < BOSS.guns.length && o.life <= o.full * BOSS.guns[o.guns]) {
+        o.guns++;
+        const pool = Object.fromEntries(Object.entries(RATES.fromOpp).filter(([kind]) => isGun(kind) && kind !== carried().weapon));
+        for (const [kind, { opp }] of Object.entries(power().drops || {})) if (kind !== carried().weapon) pool[kind] = opp;
+        const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || 'uzi';
+        putDown(kind, freePlace(o, Math.atan2(hero.y - o.y, hero.x - o.x), 36), BOSS.gunLife);
+        const text = `${o.about.name} DROPPED A GUN`; float(text, o.x - wide(text) / 2, o.y - 72, '#ffffff'); sound.pick();
+      }
     }
     function bossFalls(o) {
       const b = clock.boss; b.id = 'done'; b.calm = BOSS.calm; b.prize = 1.4;
       score.points += POINTS.boss;
       float(`+${POINTS.boss}`, o.x - wide(`+${POINTS.boss}`, 2) / 2, o.y - 70, '#ffcf3f', 2);
+      tossed = []; fires = fires.filter((f) => !f.boss);
       const turn1 = Math.random() * TAU;
-      for (let i = 0; i < BOSS.mags; i++) {
-        // On a free place around him, where the player can walk
-        let x = o.x; let y = o.y;
-        for (let k = 0; k < 12; k++) {
-          const a = turn1 + i / BOSS.mags * TAU + k * 0.5; const r = 30 - k * 1.5; const u = o.x + Math.cos(a) * r; const v = o.y + Math.sin(a) * r * 0.8;
-          if (u > 14 && u < WORLD.w - 14 && v > TOP + 10 && v < FLOOR - 10 && !blocked[cellOf(u, v)] && way[cellOf(u, v)] < 1e8) { x = u; y = v; break; }
-        }
-        putDown('mag', { x, y }, BOSS.magLife);
-      }
+      for (let i = 0; i < BOSS.mags; i++) putDown('mag', freePlace(o, turn1 + i / BOSS.mags * TAU, 30), BOSS.magLife);
       if (Math.random() < BAG.chance) { putDown('bag', o, BAG.life); float(EXTRAS.bag.name, o.x - wide(EXTRAS.bag.name) / 2, o.y - 50, BAG.unique.color); }
       burst(o.x, o.y, 30, 60, ['#ffcf3f', '#fff3a8', '#ffffff', '#cf2c3f'], 150);
       if (!calm) shake = 12;
@@ -2463,20 +2507,61 @@ window.sosaChiraq = (() => {
     }
     // Everybody on the side of the player whom he hits. test: whether he is in the way
     function smash(o, damage, test, power1) {
+      if (state !== 'playing') return;
       for (const who of [hero, ...friends]) {
         if (!test(who)) continue;
         if (who === hero && hero.car <= 0 && hero.leap <= 0 && hero.safe <= 0) { const dx = who.x - o.x; const dy = who.y - o.y; const d = Math.hypot(dx, dy) || 1; hero.thrown = [dx / d * power1, dy / d * power1]; if (!calm) shake = Math.max(shake, 8); }
         struck(o, who, damage * rage(time, clock.rage));
       }
     }
-    // What a boss does. act: '' walks, lift and swing: the bat, aim and rush: runs at the player, stun, rest
+    // He goes back from the player where there is the most room. Slower than the player, so he can be caught.
+    function keepAway(o, dt, whom, d) {
+      o.angle += turn(o.angle, Math.atan2(whom.y - o.y, whom.x - o.x)) * Math.min(1, dt * 7);
+      if (d > o.about.keeps[0]) return;
+      let best = -1e9; let go = null;
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * TAU; const x = o.x + Math.cos(a) * 34; const y = o.y + Math.sin(a) * 34;
+        if (x < 20 || x > WORLD.w - 20 || y < TOP + 14 || y > FLOOR - 12 || free(o.x, o.y, x, y, 6) < 1) continue;
+        const room = Math.hypot(whom.x - x, whom.y - y) + (o.flee !== undefined && Math.abs(turn(o.flee, a)) < 0.6 ? 8 : 0);
+        if (room > best) { best = room; go = a; }
+      }
+      if (go === null) return;
+      o.flee = go; o.x += Math.cos(go) * o.speed * dt; o.y += Math.sin(go) * o.speed * dt; o.step = (o.step + dt * o.speed * 0.1) % STEPS;
+    }
+    // One at the player, one where he is going, the others beside him
+    function throwBottles(o, toss, whom) {
+      const [x, y] = whom === hero ? wish() : [0, 0]; const turn1 = Math.random() * TAU; const count1 = toss.count[o.wild ? 1 : 0];
+      for (let i = 0; i < count1; i++) {
+        const a = turn1 + i * 2.3; const [u, v] = i === 0 ? [0, 0] : i === 1 && (x || y) ? [x * 62, y * 62] : [Math.cos(a) * 58, Math.sin(a) * 46];
+        const part = Math.min(1, free(whom.x, whom.y, whom.x + u, whom.y + v, 4));        // not into a wall
+        tossed.push({ about: toss, from: [o.x, o.y], to: [clamp(whom.x + u * part, 16, WORLD.w - 16), clamp(whom.y + v * part, TOP + 12, FLOOR - 8)], age: -i * 0.12, fly: toss.fly });
+      }
+      sound.pick();
+    }
+    function bottles(dt) {
+      for (const b of tossed) {
+        b.age += dt;
+        if (b.age < b.fly) continue;
+        b.done = true; const [x, y] = b.to; const { reach, damage, fire: f } = b.about;
+        ignite({ x, y }, { boss: f, reach });
+        smash({ x, y }, damage, (who) => { const hit = Math.hypot(who.x - x, (who.y - y) * 1.35) < reach; if (hit) who.burnt = time + f.tick; return hit; }, 120);
+      }
+      tossed = tossed.filter((b) => !b.done);
+      // Whoever of the player's side stands in his fire
+      for (const f of fires) if (f.boss && state === 'playing') for (const who of [hero, ...friends]) {
+        if (Math.hypot(who.x - f.x, (who.y - f.y) * 1.35) > f.reach || f.age > f.boss.seconds - 0.4 || (who.burnt || 0) > time) continue;
+        who.burnt = time + f.boss.tick; struck(null, who, f.boss.damage * rage(time, clock.rage));
+      }
+    }
+    // What a boss does. act: '' walks, lift and swing: hits around himself, aim and rush: runs at the player, stun, throw: bottles, rest
     function reign(o, dt, whom) {
-      const { swing, rush, name } = o.about; const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1;
+      const { swing, rush, toss, name } = o.about; const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1;
       const start = (act, left) => { o.act = act; o.left = left; };
       const inReach = (who, part = 1) => Math.hypot(who.x - o.x, (who.y - o.y) * 1.35) < swing.reach * part;
       if (!o.wild && o.life < o.full * BOSS.wild) {
         o.wild = true; o.speed = o.about.fast; o.rush = Math.min(o.rush, 0.5);
         float(`${name} IS MAD`, o.x - wide(`${name} IS MAD`, 2) / 2, o.y - 78, '#ff4a55', 2); if (!calm) shake = Math.max(shake, 6); sound.king();
+        for (let i = 0; i < (o.about.feins || 0); i++) enter('fein');
       }
       o.left -= dt; o.rush -= dt;
       const inside = (x, y) => x > 12 && x < WORLD.w - 12 && y > TOP + 6 && y < FLOOR - 4;
@@ -2498,11 +2583,14 @@ window.sosaChiraq = (() => {
           smash(o, rush.damage, (who) => { if (o.met.has(who) || Math.hypot(who.x - o.x, who.y - o.y) > rush.wide) return false; o.met.add(who); return true; }, 330);
           if (o.left <= 0) { if (o.again > 0) { o.again--; start('aim', rush.again); } else start('rest', 0.6); }
         }
+      } else if (o.act === 'throw') {
+        o.angle = Math.atan2(dy, dx);
+        if (o.left <= 0) { throwBottles(o, toss, whom); start('rest', 0.35); }
       } else if (o.act && o.left <= 0) {
-        if (o.act === 'swing') o.wait = swing.wait; else o.rush = rush.every[o.wild ? 1 : 0];
+        if (o.act === 'swing') o.wait = swing.wait; else o.rush = (rush || toss).every[o.wild ? 1 : 0];
         o.act = '';
       } else if (!o.act && state === 'playing') {
-        if (o.wait <= 0 && inReach(whom, 0.8)) { start('lift', swing.warn); o.angle = Math.atan2(dy, dx); } else if (o.rush <= 0 && d > rush.near && d < rush.far && seen(o.x, o.y, 0) && inside(o.x, o.y) && free(o.x, o.y, whom.x, whom.y, 6) === 1) { start('aim', rush.warn); o.way = Math.atan2(dy, dx); o.again = o.wild ? 1 : 0; } else if (d > 26) {
+        if (o.wait <= 0 && inReach(whom, 0.8)) { start('lift', swing.warn); o.angle = Math.atan2(dy, dx); } else if (toss && o.rush <= 0 && d < toss.far && seen(o.x, o.y, 0)) start('throw', toss.warn); else if (o.about.keeps && seen(o.x, o.y, 0) && d < o.about.keeps[free(o.x, o.y, whom.x, whom.y, 6) === 1 ? 1 : 0]) keepAway(o, dt, whom, d); else if (rush && o.rush <= 0 && d > rush.near && d < rush.far && seen(o.x, o.y, 0) && inside(o.x, o.y) && free(o.x, o.y, whom.x, whom.y, 6) === 1) { start('aim', rush.warn); o.way = Math.atan2(dy, dx); o.again = o.wild ? 1 : 0; } else if (d > 26) {
           let to = [dx / d, dy / d];
           if (d > 150 || free(o.x, o.y, whom.x, whom.y, 7) < 1) { const go = wayFrom(o.x, o.y); if (go) { const l = Math.hypot(go[0] - o.x, go[1] - o.y) || 1; to = [(go[0] - o.x) / l, (go[1] - o.y) / l]; } }
           o.x += to[0] * o.speed * dt; o.y += to[1] * o.speed * dt;
@@ -2770,6 +2858,7 @@ window.sosaChiraq = (() => {
       const heavy = opp.kind === 'swat' ? 0.45 : opp.kind === 'boss' ? 0.05 : 1;
       opp.vx += vx * heavy; opp.vy += vy * heavy;
       burst(opp.x, opp.y, 16, burnt ? 2 : 4, burnt ? ['#ffb13b', '#d9511a', '#3b3d4a'] : ['#cf2c3f', '#8a1424', '#f7696c'], 45);
+      if (opp.kind === 'boss') bossDrops(opp);
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
       score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang', boss: 'bosses' }[opp.kind] || 'police']++;
@@ -2814,18 +2903,19 @@ window.sosaChiraq = (() => {
       }
     }
     // The bottle breaks: a flash, black ground and flames on every free place around
-    function ignite(b) {
+    // boss: of whom it hurts the player, then it burns shorter
+    function ignite(b, { boss = null, reach = FIRE.reach } = {}) {
       sound.ignite();
       if (!calm) shake = Math.max(shake, 4);
       burst(b.x, b.y, 5, 34, ['#fff3a8', '#ff9d3b', '#d9651a', '#8cc482'], 110);
       const flames = [];
       for (let i = 0; i < 30; i++) {
-        const a = i * 2.4; const d = FIRE.reach * Math.sqrt((i + 0.5) / 30) * 0.95; const x = b.x + Math.cos(a) * d; const y = b.y + Math.sin(a) * d / 1.35;
-        if (y > TOP + 4 && y < FLOOR && !blocked[cellOf(x, y)]) flames.push([Math.round(x), Math.round(y), 0.6 + chance(i + 7) * 0.8, Math.random() * 90, 1 - d / FIRE.reach * 0.4]);
+        const a = i * 2.4; const d = reach * Math.sqrt((i + 0.5) / 30) * 0.95; const x = b.x + Math.cos(a) * d; const y = b.y + Math.sin(a) * d / 1.35;
+        if (y > TOP + 4 && y < FLOOR && !blocked[cellOf(x, y)]) flames.push([Math.round(x), Math.round(y), 0.6 + chance(i + 7) * 0.8, Math.random() * 90, 1 - d / reach * 0.4]);
       }
       marks.fillStyle = 'rgb(8 7 12 / 0.45)';
       for (let i = 0; i < 420; i++) { const a = Math.random() * TAU; const d = Math.sqrt(Math.random()) * FIRE.reach; marks.fillRect(Math.round(b.x + Math.cos(a) * d), Math.round(b.y + Math.sin(a) * d / 1.35), 2, 1); }
-      fires.push({ x: b.x, y: b.y, age: 0, flames });
+      fires.push({ x: b.x, y: b.y, age: 0, flames, boss, reach, seconds: boss ? boss.seconds : FIRE.seconds });
     }
     // The other life starts on a calmer place of the block, with a joint.
     function comeBack() {
@@ -3237,8 +3327,9 @@ window.sosaChiraq = (() => {
       }
       bombs = bombs.filter((b) => !b.done);
       // Whoever stands in a fire burns, and a while longer when he runs out of it
-      for (const f of fires) { f.age += dt; for (const o of opps) if (Math.hypot(o.x - f.x, (o.y - f.y) * 1.35) < FIRE.reach) o.burns = FIRE.after; }
-      fires = fires.filter((f) => f.age < FIRE.seconds);
+      for (const f of fires) { f.age += dt; if (!f.boss) for (const o of opps) if (Math.hypot(o.x - f.x, (o.y - f.y) * 1.35) < FIRE.reach) o.burns = FIRE.after; }
+      fires = fires.filter((f) => f.age < f.seconds);
+      bottles(dt);
       for (const o of opps) if (o.burns > 0) { o.burns -= dt; o.tick = (o.tick || 0) - dt; if (o.tick <= 0) { o.tick = FIRE.tick; hurt(o, FIRE.damage * FIRE.tick, 0, 0, { fire: true }); } }
       opps = opps.filter((o) => !o.gone);
 
@@ -3290,14 +3381,16 @@ window.sosaChiraq = (() => {
     const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', molotov: '#ff8a2b', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', mag: '#c9b35a', bag: '#ff4a55', xanny: '#9fd0ff', bling: '#ffcf3f' };
 
     // On the ground: where the bat or the run of a boss will hit
+    function circle(u, v, reach, part, light = 1) {
+      const x = Math.round(u); const y = Math.round(v); pen.fillStyle = '#ff3048';
+      for (const [k, alpha] of [[1, 0.22], [part, 0.32]]) { pen.globalAlpha = alpha * light; pen.beginPath(); pen.ellipse(x, y, reach * k, reach * k / 1.35, 0, 0, TAU); pen.fill(); }
+      pen.globalAlpha = light; pen.fillStyle = '#ff7a6a';
+      for (let a = 0; a < TAU; a += 4.5 / reach) pen.fillRect(Math.round(x + Math.cos(a) * reach), Math.round(y + Math.sin(a) * reach / 1.35), 2, 1);
+      pen.globalAlpha = 1;
+    }
     function warning(o) {
       const { swing, rush } = o.about; const x = Math.round(o.x); const y = Math.round(o.y);
-      if (o.act === 'lift') {
-        const t = clamp(1 - o.left / swing.warn);
-        for (const [part, alpha] of [[1, 0.22], [t, 0.32]]) { pen.globalAlpha = alpha; pen.fillStyle = '#ff3048'; pen.beginPath(); pen.ellipse(x, y, swing.reach * part, swing.reach * part / 1.35, 0, 0, TAU); pen.fill(); }
-        pen.globalAlpha = 1; pen.fillStyle = '#ff7a6a';
-        for (let a = 0; a < TAU; a += 0.09) pen.fillRect(Math.round(x + Math.cos(a) * swing.reach), Math.round(y + Math.sin(a) * swing.reach / 1.35), 2, 1);
-      }
+      if (o.act === 'lift') circle(x, y, swing.reach, clamp(1 - o.left / swing.warn));
       if (o.act === 'aim') {
         const t = clamp(1 - o.left / rush.warn); const c = Math.cos(o.way); const n = Math.sin(o.way); const fixed = o.left <= 0.25;
         for (let k = 22; k < 230; k += 13) {
@@ -3312,7 +3405,7 @@ window.sosaChiraq = (() => {
       const x = Math.round(o.x); const y = Math.round(o.y); const size = BOSS.size;
       pen.drawImage(shadow, x - 11 * size, y - 6 * size, 22 * size, 12 * size);
       if (o.wild) { pen.globalAlpha = 0.55 + (calm ? 0 : Math.sin(now * 9) * 0.2); pen.drawImage(glow(40, '#ff3048'), x - 40, y - 52); pen.globalAlpha = 1; }
-      const picture = bossPicture(o.who, o.angle, ['lift', 'swing', 'stun'].includes(o.act) ? o.act : Math.floor(o.step) % STEPS);
+      const picture = bossPicture(o.who, o.angle, ['lift', 'swing', 'stun', 'throw'].includes(o.act) ? o.act : Math.floor(o.step) % STEPS);
       pen.drawImage(o.hurt > 0.08 ? tinted(picture, 'rgb(255 255 255 / 0.4)') : picture, x - FRAME.ox * size, y - FRAME.oy * size);
       if (o.act === 'stun') for (let k = 0; k < 4; k++) { const a = now * 5 + k / 4 * TAU; pen.fillStyle = k % 2 ? '#fff3a8' : '#ffcf3f'; const u = Math.round(x + Math.cos(a) * 15); const v = Math.round(y - 62 + Math.sin(a) * 5); pen.fillRect(u - 2, v, 5, 1); pen.fillRect(u, v - 2, 1, 5); }
     }
@@ -3348,7 +3441,7 @@ window.sosaChiraq = (() => {
       const near = (x, y, more = 60) => x > cx - more && x < cx + W + more && y > cy - more && y < cy + H + more + 30;
       const at = (picture, x, y, ox, oy) => pen.drawImage(picture, Math.round(x) - ox, Math.round(y) - oy);
 
-      for (const f of fires) if (near(f.x, f.y)) { const left = clamp((FIRE.seconds - f.age) / 1.2); pen.globalAlpha = left * (0.8 + Math.sin(now * 13 + f.x) * 0.12); pen.drawImage(glow(62, '#ff7a1e'), Math.round(f.x) - 62, Math.round(f.y) - 46); pen.globalAlpha = 1; }
+      for (const f of fires) if (near(f.x, f.y)) { const left = clamp((f.seconds - f.age) / 1.2); pen.globalAlpha = left * (0.8 + Math.sin(now * 13 + f.x) * 0.12); pen.drawImage(glow(62, '#ff7a1e'), Math.round(f.x) - 62, Math.round(f.y) - 46); pen.globalAlpha = 1; }
       for (const b of bodies) {
         if (!near(b.x, b.y)) continue;
         pen.globalAlpha = Math.ceil(clamp((2 - b.age) / 0.5) * 4) / 4;
@@ -3356,6 +3449,9 @@ window.sosaChiraq = (() => {
       }
       pen.globalAlpha = 1;
       for (const o of opps) if (o.kind === 'boss') warning(o);
+      // The fire of a boss hurts, so it has a red edge, and so has the place where his bottle falls.
+      for (const f of fires) if (f.boss && near(f.x, f.y)) circle(f.x, f.y, f.reach, 0, clamp((f.seconds - f.age) / 0.6));
+      for (const b of tossed) if (b.age > 0) circle(b.to[0], b.to[1], b.about.reach, b.age / b.fly);
       const list = [];
       if (ground1) neon(now, near);
       // Nobody may hide behind a container: it gets clear.
@@ -3402,10 +3498,11 @@ window.sosaChiraq = (() => {
       }]);
       for (const f of fires) if (near(f.x, f.y)) for (const [x, y, size, from, last] of f.flames) list.push([y, () => {
         // Every flame grows fast and dies at its own time, the ones on the edge first
-        const k = Math.min(1, f.age * 5) * clamp((FIRE.seconds * last - f.age) / 0.8); if (k > 0) flame(x, y, size * k, now + from);
+        const k = Math.min(1, f.age * 5) * clamp((f.seconds * last - f.age) / 0.8); if (k > 0) flame(x, y, size * k, now + from);
       }]);
       for (const o of opps) if (o.burns > 0 && near(o.x, o.y)) list.push([o.y + 0.1, () => { flame(o.x - 3, o.y - 6, 0.7, now + o.sway); flame(o.x + 3, o.y - 12, 0.8, now * 1.1 + o.sway + 3); }]);
-      for (const b of bombs) if (b.kind === 'molotov') list.push([b.y, () => {
+      const flying = tossed.filter((b) => b.age > 0).map((b) => { const t = b.age / b.fly; return { kind: 'molotov', age: b.age, x: mix(b.from[0], b.to[0], t), y: mix(b.from[1], b.to[1], t), z: mix(40, 3, t) + Math.sin(t * Math.PI) * 46 }; });
+      for (const b of [...bombs, ...flying]) if (b.kind === 'molotov') list.push([b.y, () => {
         const a = b.age * 14; const x = Math.round(b.x); const y = Math.round(b.y - b.z); const [c, s] = [Math.cos(a), Math.sin(a)];
         pen.globalAlpha = 0.5; pen.fillStyle = '#05040a'; pen.fillRect(x - 2, Math.round(b.y), 5, 2); pen.globalAlpha = 1;
         for (const [d, size, color] of [[-2, 6, '#0a0912'], [2, 5, '#0a0912'], [-2, 4, '#3a7a40'], [0, 3, '#5a9e58'], [2, 2, '#8cc482'], [4, 2, '#e4d9b4'], [6, 3, '#ff9d3b'], [7, 2, '#fff3a8']]) { pen.fillStyle = color; pen.fillRect(Math.round(x + c * d - size / 2), Math.round(y + s * d - size / 2), size, size); }
@@ -4477,7 +4574,7 @@ window.sosaChiraq = (() => {
       for (let who = 0; who < POLICE.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('police', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
       for (const [kind, list] of [['snitch', SNITCHES], ['police', POLICE], ['swat', SQUAD]]) list.forEach((_, who) => { for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture(kind, who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, true)); });
       for (let who = 0; who < CREW.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('gang', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, CREW[who].weapon === 'bat'));
-      KINGS.forEach((_, who) => { for (let a = 0; a < 8; a++) for (const pose of [...Array(STEPS).keys(), 'lift', 'swing', 'stun']) jobs.push(() => bossPicture(who, a / 8 * TAU, pose)); });
+      KINGS.forEach((_, who) => { for (let a = 0; a < 8; a++) for (const pose of [...Array(STEPS).keys(), 'lift', 'swing', who ? 'throw' : 'stun']) jobs.push(() => bossPicture(who, a / 8 * TAU, pose)); });
       for (const [r, color] of [[120, 0], [120, 1], [GEEKED_OUT.reach, 0], [GEEKED_OUT.reach, 1]]) jobs.push(() => glow(r, GEEKED_OUT.colors[color]));
       for (let a = 0; a < 24; a++) jobs.push(() => carPicture(a / 24 * TAU));
       Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guests[0])));
