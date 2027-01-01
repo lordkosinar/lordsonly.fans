@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
-  const VERSION = 63;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 64;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -159,13 +159,13 @@ window.sosaChiraq = (() => {
   // By the id of the map. warn: seconds in which he shows what comes, reach: pixels to the sides, up and down it is less. rush: runs straight on, against a wall he is stunned
   const BOSSES = {
     oblock: {
-      name: 'THE KING', life: 200, speed: 46, fast: 56, color: '#ffcf3f',
+      name: 'THE KING', life: 350, speed: 46, fast: 56, color: '#ffcf3f',
       swing: { damage: 25, reach: 50, warn: 0.6, wait: 0.9 },
       rush: { damage: 40, speed: 215, warn: 1, again: 0.5, every: [5, 3.5], near: 60, far: 260, past: 90, wide: 20, stun: 2 },
     },
     // toss: bottles at the player, in front of him and beside him, the circles show where they fall. fire: damage of every tick to whoever stands in it. keeps: how far from the player he wants to be
     downtown: {
-      name: 'THE PUSHA', life: 240, speed: 56, fast: 66, color: '#9fb4ff', keeps: [100, 165], feins: 4,
+      name: 'THE PUSHA', life: 420, speed: 56, fast: 66, color: '#9fb4ff', keeps: [100, 165], feins: 4,
       swing: { damage: 30, reach: 46, warn: 0.55, wait: 1 },
       toss: { damage: 45, warn: 0.6, fly: 1, reach: 32, count: [3, 4], every: [4.6, 3.4], far: 280, fire: { seconds: 4, damage: 8, tick: 0.5 } },
     },
@@ -724,7 +724,7 @@ window.sosaChiraq = (() => {
       box([5.3, 0, 12.6], [0.7, 2.1, 1.1], C.gold, (q, n) => (n[0] > 0.5 && Math.abs(q[2] + 0.3) < 0.4 && Math.abs((Math.abs(q[1]) % 1.4) - 0.1) < 0.4 ? flat(C.puffer, 0.25) : flat(C.gold, 0.15))),
       ...[-1, 0, 1].map((s) => tube([5.3, s * 1.6, 13.4], [5.3, s * 1.8, 15], 0.55, C.gold, () => flat(C.gold, 0.3)))];
   }
-  const kingTop = (parts) => { loose(C.black, zipper)(parts); parts.push(...kingChain()); };
+  const kingTop = (parts) => { tank(C.white, C.skin3, 1.9)(parts); parts.push(...kingChain()); };
   // The Pusha: a suit of navy, blue and grey squares, a dark durag, white sneakers
   function checks(u, v, level) {
     const size = 1.9; const i = Math.floor(u / size + 60); const j = Math.floor(v / size + 60); const c = chance(i * 7.3 + j * 19.1);
@@ -747,7 +747,7 @@ window.sosaChiraq = (() => {
     parts.push(tube([1.4, -2.8, 21.3], [3.4, -1, 19.2], 0.9, C.check, () => flat(C.check, -0.3)), tube([1.4, 2.8, 21.3], [3.4, 1, 19.2], 0.9, C.check, () => flat(C.check, -0.22)), ball([-0.9, 0, 21.2], [3.2, 4, 1.4], C.check, () => flat(C.check, -0.25)));
   }
   // The bosses, in the order of BOSSES
-  const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, top: C.black, vest: kingTop, long: true, wide: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' },
+  const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, tank: true, vest: kingTop, ink: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' },
     { skin: C.skin, rag: C.durag, goatee: C.hair, sleeve: C.check, vest: checkedJacket, long: true, wide: true, checked: true, pants: C.check, baggy: true, shoes: C.white, laces: C.gray }];
   const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
 
@@ -2490,7 +2490,7 @@ window.sosaChiraq = (() => {
         for (const [kind, { opp }] of Object.entries(power().drops || {})) if (kind !== carried().weapon) pool[kind] = opp;
         const kind = chosen(pool, Object.values(pool).reduce((a, b) => a + b, 0)) || 'uzi';
         putDown(kind, freePlace(o, Math.atan2(hero.y - o.y, hero.x - o.x), 36), BOSS.gunLife);
-        const text = `${o.about.name} DROPPED A GUN`; float(text, o.x - wide(text) / 2, o.y - 72, '#ffffff'); sound.pick();
+        sound.pick();
       }
     }
     function bossFalls(o) {
