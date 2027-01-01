@@ -3,7 +3,7 @@
 const ORIGINS = ['https://www.lordsonly.fans', 'https://lordsonly.fans'];
 const FITS = ['puffer', 'denim', 'polo', 'white', 'black', 'slogan', 'aqua', 'pattern', 'religion'];
 // What the player did in all his rounds, with the most that is taken. The biggest number of every count stays.
-const DONE = { pistol: 1e6, smg: 1e6, shotgun: 1e6, rifle: 1e6, bomb: 1e6, car: 1e6, police: 1e6, gang: 1e6, high: 1e6, belly: 1e5, bellied: 1e6, geek: 1e5, level: 1000, boss0: 1e5, boss1: 1e5, boss2: 1e5, boss3: 1e5, map0: 1e8, map1: 1e8, map2: 1e8, map3: 1e8 };
+const DONE = { pistol: 1e6, smg: 1e6, shotgun: 1e6, rifle: 1e6, bomb: 1e6, car: 1e6, police: 1e6, gang: 1e6, high: 1e6, belly: 1e5, bellied: 1e6, geek: 1e5, level: 1000, boss0: 1e5, boss1: 1e5, boss2: 1e5, boss3: 1e5, boss4: 1e5, map0: 1e8, map1: 1e8, map2: 1e8, map3: 1e8, map4: 1e8 };
 const NAME = /^[A-Z0-9_-]{2,12}$/;
 const TRIES = 5; const LOCK = 15 * 60 * 1000;          // so many wrong PINs close a name for a while
 const TOP = 50;
