@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
-  const VERSION = 66;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 67;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -225,7 +225,8 @@ window.sosaChiraq = (() => {
   /*
     What every fit is good for, by its id. perk and skill: the player starts with it, ammo: more bullets in every weapon,
     audi: its own seconds, two: his glock without limit is a dual one, gang: so many fits come with Glo Gang, exp: times more experience,
-    drugs: so many different ones at once make it fully geeked out, drops: weapons that only this fit finds, opp: chance after a kill, street: share beside RATES.street.
+    drugs: so many different ones at once make it fully geeked out, drops: weapons that only this fit finds, opp: chance after a kill, street: share beside RATES.street,
+    dealt: the waiting for the next drug on the street is so many times longer.
   */
   const FITS = {
     puffer: { text: 'STARTS WITH BODY ARMOR', perk: 'armor' },
@@ -234,15 +235,35 @@ window.sosaChiraq = (() => {
     white: { text: 'STARTS WITH A DUAL GLOCK. AUDI LASTS 15 SECONDS', audi: { seconds: 15 }, two: true },
     black: { text: 'STARTS WITH THE SKILL DARKER', skill: 'darker' },
     slogan: { text: 'GLO GANG BRINGS TWO FITS', gang: 2 },
-    aqua: { text: 'STARTS WITH THE SKILL DRUG DEALER ANONYMOUS', skill: 'dealer' },
-    pattern: { text: '10% MORE XP AND AN EXTRA SMG DROP', exp: 1.1, drops: { vector: { opp: 0.03, street: 14 } } },
+    aqua: { text: 'STARTS WITH DRUG DEALER ANONYMOUS. DRUGS LIE THERE MORE OFTEN', skill: 'dealer', dealt: 0.75 },
+    pattern: { text: '20% MORE XP AND AN EXTRA SMG DROP', exp: 1.2, drops: { vector: { opp: 0.03, street: 14 } } },
     religion: { text: 'STARTS WITH HITMAN. ANY 3 DRUGS MAKE HIM FULLY GEEKED OUT', skill: 'hitman', drugs: 3 },
   };
 
+  /*
+    What the player did in all his rounds together opens the fits and the maps. Only his own kills count, not those of Glo Gang.
+    TASKS: what has to be done for a fit, every line of it: [what, how many]. A fit without tasks is open from the beginning.
+    COUNTED: the name of every count. level and map0, map1... (the points on a map) are the best of one round, boss0, boss1... the bosses of the maps, bosses: how many different ones.
+  */
+  const TASKS = {
+    polo: [['smg', 150]],
+    white: [['pistol', 300], ['car', 25]],
+    black: [['shotgun', 200], ['police', 100]],
+    slogan: [['rifle', 300], ['gang', 200]],
+    aqua: [['high', 400], ['belly', 3]],
+    pattern: [['bomb', 100], ['level', 25]],
+    religion: [['geek', 2], ['bellied', 50], ['bosses', 2]],
+  };
+  const COUNTED = {
+    pistol: 'PISTOL KILLS', smg: 'SMG KILLS', shotgun: 'SHOTGUN KILLS', rifle: 'ASSAULT RIFLE KILLS', bomb: 'GRENADE/MOLOTOV KILLS', car: 'KILLS WITH THE AUDI', police: 'POLICE KILLED', gang: 'GANG MEMBERS KILLED',
+    high: 'KILLS ON DRUGS', belly: 'LEAN BELLIES', bellied: 'LEAN BELLY KILLS', geek: 'FULLY GEEKED OUT', level: 'LEVEL IN ONE ROUND', bosses: 'DIFFERENT BOSSES KILLED',
+  };
+  const TYPES = { glock: 'pistol', dual: 'pistol', deagle: 'pistol', uzi: 'smg', tec9: 'smg', tec9s: 'smg', vector: 'smg', vectors: 'smg', shotgun: 'shotgun', spas: 'shotgun', ak: 'rifle', ar15: 'rifle', draco: 'rifle', dracos: 'rifle' };
+
   const WORLD = { w: 1120, h: 760 };
-  // locked: only the command menu opens it for now, how it is won is not decided yet
+  // points: a map opens with so many points in one round on the map before it, and when the boss of that map was killed
   // crowd: a bigger map has so many times more Opps at once, and they come so many times faster. Police and SWAT stay the same
-  const MAPS = [{ id: 'oblock', name: 'O BLOCK', color: '#67b6ea' }, { id: 'downtown', name: 'DOWNTOWN', color: '#ff5fb0', locked: true }, { id: 'arena', name: 'MADHOUSE', color: '#ff4a55', locked: true, crowd: 1.2 }, { id: 'ballpark', name: 'WRIGLEY FIELD', short: 'WRIGLEY', color: '#5fc46a', locked: true }];
+  const MAPS = [{ id: 'oblock', name: 'O BLOCK', color: '#67b6ea' }, { id: 'downtown', name: 'DOWNTOWN', color: '#ff5fb0', points: 250000 }, { id: 'arena', name: 'MADHOUSE', color: '#ff4a55', points: 400000, crowd: 1.2 }, { id: 'ballpark', name: 'WRIGLEY FIELD', short: 'WRIGLEY', color: '#5fc46a', points: 600000 }];
   const TILT = 0.68;               // how much we look from above: 0 from the side, 1.57 straight down
   const SQUASH = Math.sin(TILT);
 
@@ -656,17 +677,17 @@ window.sosaChiraq = (() => {
     parts.push(box([0, 0, 11], [3.7, 4.7, 0.9], C.black));
   }
 
-  // need: points in one round that unlock it for good, what it is good for is in FITS, back: it turns all around, there is something to see on the back
+  // what it is good for is in FITS, what unlocks it in TASKS, back: it turns all around, there is something to see on the back
   const OUTFITS = [
     { id: 'puffer', name: 'RED PUFFER', color: '#f0505a', vest: redVest, pants: C.cargo, cargo: true, shoes: C.kicks, sole: true, skin: C.skin, sleeve: C.tee, dreads: true, watch: true },
     { id: 'denim', name: '3HUNNA', color: '#67b6ea', vest: denimJacket, pants: C.jeans, stitched: true, shoes: C.white, skin: C.skin, sleeve: C.indigo, long: true, seams: true, dreads: true, shades: true },
-    { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', need: 50000, vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
-    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', need: 120000, vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
-    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', need: 220000, vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
-    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', need: 350000, vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
-    { id: 'aqua', name: 'AQUA POLO', color: '#35b0bd', need: 500000, vest: aquaPolo, pants: C.tee, shoes: C.gray, laces: C.aqua, skin: C.skin, sleeve: C.aqua, number: true, dreads: true, bangs: true, watch: true },
-    { id: 'pattern', name: 'GUCCI SOSA', color: '#c2b7ae', need: 650000, vest: patternPolo, pants: C.wash, washed: true, shoes: C.white, skin: C.skin, sleeve: C.taupe, cuffs: C.rust, dreads: true, ink: true, watch: C.pearl },
-    { id: 'religion', name: 'TRUE RELIGION', color: '#5a9e58', need: 800000, vest: chiefJacket, pants: C.jeans, stitched: true, shoes: C.wheat, boots: true, back: true, skin: C.skin, sleeve: C.leaf, long: true, patches: true, dreads: true, tails: true },
+    { id: 'polo', name: 'GREEN POLO', color: '#4fc47a', vest: greenPolo, pants: C.camo, camo: true, shoes: C.wood, skin: C.skin, sleeve: C.polo, stripe: true, dreads: true, shades: true, ink: true, watch: true },
+    { id: 'white', name: 'ALL WHITE', color: '#e8e4ea', vest: whiteTee, pants: C.tee, shoes: C.black, laces: C.white, skin: C.skin, sleeve: C.tee, dreads: true, bangs: true, watch: true },
+    { id: 'black', name: 'BLACK PUFFER', color: '#ff7f8f', vest: openPuffer, pants: C.puffer, cargo: true, shoes: C.white, skin: C.skin, sleeve: C.black, puffy: true, dreads: true, watch: true },
+    { id: 'slogan', name: 'NEVER FOLLOW', color: '#ffcf3f', vest: sloganTee, pants: C.wash, washed: true, shoes: C.gray, laces: C.gold, skin: C.skin, sleeve: C.black, quarter: true, dreads: true, band: true, ink: true },
+    { id: 'aqua', name: 'AQUA POLO', color: '#35b0bd', vest: aquaPolo, pants: C.tee, shoes: C.gray, laces: C.aqua, skin: C.skin, sleeve: C.aqua, number: true, dreads: true, bangs: true, watch: true },
+    { id: 'pattern', name: 'GUCCI SOSA', color: '#c2b7ae', vest: patternPolo, pants: C.wash, washed: true, shoes: C.white, skin: C.skin, sleeve: C.taupe, cuffs: C.rust, dreads: true, ink: true, watch: C.pearl },
+    { id: 'religion', name: 'TRUE RELIGION', color: '#5a9e58', vest: chiefJacket, pants: C.jeans, stitched: true, shoes: C.wheat, boots: true, back: true, skin: C.skin, sleeve: C.leaf, long: true, patches: true, dreads: true, tails: true },
   ];
   const SNITCHES = [
     { skin: C.skin, top: C.gray, hood: C.gray, pants: C.black, shoes: C.white, long: true },
@@ -1765,7 +1786,7 @@ window.sosaChiraq = (() => {
   + 'N 1001 1101 1011 1001 1001|O 111 101 101 101 111|P 110 101 110 100 100|Q 1110 1010 1010 1110 0011|R 110 101 110 101 101|S 111 100 111 001 111|T 111 010 010 010 010|'
   + 'U 101 101 101 101 111|V 101 101 101 101 010|W 10001 10001 10101 11011 10001|X 101 101 010 101 101|Y 101 101 010 010 010|Z 111 001 010 100 111|'
   + '0 111 101 101 101 111|1 01 11 01 01 01|2 110 001 010 100 111|3 110 001 010 001 110|4 101 101 111 001 001|5 111 100 110 001 110|6 011 100 111 101 111|'
-  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|> 100 010 001 010 100|_ 000 000 000 000 111|% 101 001 010 100 101|@ 01110 10001 10111 10110 01111')
+  + '7 111 001 010 010 010|8 111 101 111 101 111|9 111 101 111 001 110|+ 000 010 111 010 000|! 1 1 1 0 1|, 0 0 0 1 1|. 0 0 0 0 1|- 00 00 11 00 00|: 0 1 0 1 0|> 100 010 001 010 100|_ 000 000 000 000 111|% 101 001 010 100 101|/ 001 001 010 100 100|@ 01110 10001 10111 10110 01111')
     .split('|').forEach((s) => { const [sign, ...rows] = s.split(' '); FONT[sign] = rows; });
   const wide = (text, size = 1) => [...text].reduce((w, s) => w + (FONT[s] ? FONT[s][0].length + 1 : 3) * size, -size);
   function write(pen, text, x, y, color, size = 1, shadow = '#0a0912') {
@@ -2332,22 +2353,35 @@ window.sosaChiraq = (() => {
 
     let state = 'arriving';        // arriving, choose, playing, perks, paused, dying, dead, over
     let since = 0;                 // seconds in this state
-    // Most points of one round so far, also of a round that was left: they open the fits.
+    // Until version 66 the points of one round opened the fits. What was open then stays open: reached is the most points from that time.
+    const ONCE = { polo: 50000, white: 120000, black: 220000, slogan: 350000, aqua: 500000, pattern: 650000, religion: 800000 };
     let reached = 0;
-    try { reached = Math.max(Number(localStorage.getItem('sosa')) || 0, Number(localStorage.getItem('sosa-fits')) || 0); } catch { /* private window */ }
+    let done = {};                 // the counts of TASKS, all rounds together
+    try {
+      const kept = localStorage.getItem('sosa-done');
+      reached = Math.max(kept ? 0 : Number(localStorage.getItem('sosa')) || 0, Number(localStorage.getItem('sosa-fits')) || 0);
+      if (kept) done = JSON.parse(kept) || {}; else { localStorage.setItem('sosa-fits', reached); localStorage.setItem('sosa-done', '{}'); }
+    } catch { /* private window */ }
     let everything = allFits;
     try { everything = everything || Boolean(localStorage.getItem('sosa-all')); } catch { /* private window */ }
-    const unlocked = (i) => everything || reached >= (OUTFITS[i].need || 0);
-    const nextFit = () => OUTFITS.findIndex((_, i) => !unlocked(i));          // -1: all of them are open
+    const amount = (what) => (what === 'bosses' ? MAPS.filter((_, i) => done[`boss${i}`]).length : what === 'map0' ? Math.max(done.map0 || 0, reached) : done[what] || 0);
+    const met = (tasks) => tasks.every(([what, many]) => amount(what) >= many);
+    const part = (tasks) => tasks.reduce((sum, [what, many]) => sum + Math.min(1, amount(what) / many), 0) / tasks.length;
+    const fitTasks = (i) => TASKS[OUTFITS[i].id] || [];
+    const mapTasks = (i) => (i ? [[`boss${i - 1}`, 1], [`map${i - 1}`, MAPS[i].points]] : []);
+    const unlocked = (i) => everything || reached >= (ONCE[OUTFITS[i].id] || 0) && (ONCE[OUTFITS[i].id] || 0) > 0 || met(fitTasks(i));
+    // The locked fit that is the nearest to be opened, -1: all of them are open
+    const nextFit = () => OUTFITS.reduce((near1, _, i) => (!unlocked(i) && (near1 < 0 || part(fitTasks(i)) > part(fitTasks(near1))) ? i : near1), -1);
     let outfit = 0;
     try { outfit = clamp(Number(localStorage.getItem('sosa-outfit')) || 0, 0, OUTFITS.length - 1); } catch { /* private window */ }
     if (!unlocked(outfit)) outfit = 0;
     let ground1 = 0;               // the map that is played
-    const mapOpen = (i) => everything || !MAPS[i].locked;
+    const mapOpen = (i) => everything || met(mapTasks(i));
     let wanted = 0;                // the map from the last time
     try { wanted = clamp(Number(localStorage.getItem('sosa-map')) || 0, 0, MAPS.length - 1); } catch { /* private window */ }
     if (!mapOpen(wanted)) wanted = 0;
-    let opened = null;             // the fit that was unlocked in this round: { fit, left } seconds of its announcement
+    let opened = [];               // what was unlocked in this round and is not told yet: { name, color, left } seconds of its announcement
+    let shut = [];                 // what is still locked in this round: { name, color, open }
     const power = () => FITS[OUTFITS[outfit].id];
     const audiSeconds = () => (power().audi || PERKS.audi).seconds;
     let hero; let opps; let shots; let bombs; let fires; let drops; let bodies; let bits; let floats; let casings;
@@ -2370,7 +2404,8 @@ window.sosaChiraq = (() => {
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
       hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, burnt: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0, thrown: null, rammed: false };
-      friends = []; level = 1; exp = 0; opened = null;
+      friends = []; level = 1; exp = 0; opened = [];
+      shut = [...OUTFITS.map((o, i) => ({ name: `${o.name} FIT`, color: o.color, open: () => unlocked(i) })), ...MAPS.map((o, i) => ({ name: o.name, color: o.color, open: () => mapOpen(i) }))].filter((one) => !one.open());
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; tossed = []; balls = []; waves = []; slugs = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
@@ -2791,7 +2826,7 @@ window.sosaChiraq = (() => {
       clock.throwable -= dt;
       if (clock.throwable <= 0) { lay(any(THROWABLES)); clock.throwable = between(...RATES.throwableEvery); }
       clock.gift -= dt;
-      if (has('dealer') && (clock.drugs -= dt) <= 0) { lay(chosen(RATES.drugs, 100)); clock.drugs = between(...RATES.drugsEvery); }
+      if (has('dealer') && (clock.drugs -= dt) <= 0) { lay(chosen(RATES.drugs, 100)); clock.drugs = between(...RATES.drugsEvery) * (power().dealt || 1); }
       if (clock.gift <= 0) { lay(chosen(...streetPool())); clock.gift = between(...RATES.streetEvery); }
     }
     function lay(kind) {
@@ -2862,7 +2897,7 @@ window.sosaChiraq = (() => {
           slow = seconds('lean'); hero.health = Math.min(hero.full, hero.health + extra.heals);
           if (++hero.leans >= BELLY.leans) {
             hero.leans = 0; hero.belly = BELLY.seconds;
-            bellyUp();
+            bellyUp(); tally('belly');
           }
         }
         if (item.kind === 'brick') exp += nextLevel(level);           // what was already collected stays
@@ -2901,7 +2936,7 @@ window.sosaChiraq = (() => {
       hero.shocks -= dt;
       if (hero.shocks > 0 && Math.random() < dt * (calm ? 8 : 30)) boltAround(4, between(26, 60));
       if (!hero.geek && DRUGS.filter((kind) => drugLeft(kind) > 0).length < (power().drugs || GEEKED_OUT.needs)) return;
-      hero.geek = false; hero.shocks = after; flash = 1;
+      hero.geek = false; hero.shocks = after; flash = 1; tally('geek');
       float(name, hero.x - wide(name, 2) / 2, hero.y - 62, colors[0], 2);
       note = { text: 'Fully geeked out: too many drugs at once.', until: time + 3 };
       for (const o of opps) if (Math.hypot(o.x - hero.x, o.y - hero.y) < reach) bolt(hero.x, hero.y - 14, o.x, o.y - 14, 0.45);
@@ -2982,13 +3017,27 @@ window.sosaChiraq = (() => {
       who.shot = angle; who.kick = Math.min(0.09, w.wait + 0.02); who.look = 0.3;
       for (let i = 0; i < w.pellets; i++) {
         const a = angle + (w.pellets > 1 ? mix(-1, 1, (i + Math.random()) / w.pellets) : between(-1, 1)) * w.spread;
-        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, behind: w.behind || 1, push: 0.16 * (w.push || 1), by, boom: by === 'hero' && hero.boom > 0 });
+        shots.push({ x: who.x, y: who.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, left: w.reach * between(0.85, 1.1), damage: w.damage, first: true, through: w.through && new Set(), most: w.through, behind: w.behind || 1, push: 0.16 * (w.push || 1), by, boom: by === 'hero' && hero.boom > 0, type: TYPES[kind] });
       }
       casings.push({ x: who.x, y: who.y, z: 16, vx: Math.cos(angle + 2) * 30, vy: Math.sin(angle + 2) * 22, vz: 45, color: kind === 'shotgun' || kind === 'spas' ? '#cf2c3f' : '#ffcf3f' });
       sound[kind]();
     }
 
-    function hurt(opp, damage, vx, vy, { clean = false, by = 'hero', fire: burnt = false } = {}) {
+    /* ----- What opens the fits and the maps ----- */
+
+    let fresh = 0;                 // when something was counted that is not written down yet
+    function tally(what) { if (!allFits) { done[what] = (done[what] || 0) + 1; fresh = fresh || time; } }
+    // type: of the weapon, bomb or car
+    function counted(opp, type) {
+      if (type) tally(type);
+      if (opp.kind === 'police' || opp.kind === 'swat') tally('police');
+      if (opp.kind === 'gang') tally('gang');
+      if (DRUGS.some((kind) => drugLeft(kind) > 0)) tally('high');
+      if (hero.belly > 0) tally('bellied');
+    }
+    function writeDown() { fresh = 0; if (!allFits) store({ 'sosa-done': JSON.stringify(done) }); }
+
+    function hurt(opp, damage, vx, vy, { clean = false, by = 'hero', fire: burnt = false, type = burnt ? 'bomb' : '' } = {}) {
       // The Opps have few lives, so a few % more would change nothing for a Glock. A hit counts double with that chance instead, on average it is the same.
       if (by === 'hero') { const more = stacked('baller') + (hero.feds > 0 && (opp.kind === 'police' || opp.kind === 'swat') ? PERKS.feds.more : 0); damage *= 1 + Math.floor(more) + (Math.random() < more % 1 ? 1 : 0); }
       if (by === 'hero' && hero.vampire > 0 && opp.life > 0) {
@@ -3004,6 +3053,8 @@ window.sosaChiraq = (() => {
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
       score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang', boss: 'bosses' }[opp.kind] || 'police']++;
+      if (opp.kind === 'boss') tally(`boss${ground1}`);
+      if (by === 'hero') counted(opp, type);
       // Only the last hit of the player himself gives experience, a kill of Glo Gang gives none.
       if (by === 'hero') exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
       combo.count++; combo.left = 2.2;
@@ -3030,9 +3081,9 @@ window.sosaChiraq = (() => {
       const { reach, more } = PERKS.boom;
       bits.push({ ring: true, r: reach, x, y, age: 0, life: 0.22 });
       burst(x, y, 12, 5, ['#fff3a8', '#ff9d3b', '#d9651a'], 90);
-      for (const o of opps) { const dx = o.x - x; const dy = o.y - y; const d = Math.hypot(dx, dy) || 1; if (!o.gone && d < reach) hurt(o, Math.max(1, s.damage) * more, dx / d * 90, dy / d * 90); }
+      for (const o of opps) { const dx = o.x - x; const dy = o.y - y; const d = Math.hypot(dx, dy) || 1; if (!o.gone && d < reach) hurt(o, Math.max(1, s.damage) * more, dx / d * 90, dy / d * 90, { type: s.type }); }
     }
-    function blast(b, { reach, damage, colors } = BLAST) {
+    function blast(b, { reach, damage, colors, type } = { ...BLAST, type: 'bomb' }) {
       sound.blast();
       if (!calm) shake = 9;
       burst(b.x, b.y, 6, colors ? 90 : 46, colors || ['#fff3a8', '#ff9d3b', '#d9651a', '#585b6b', '#3b3d4a'], 150);
@@ -3041,7 +3092,7 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < 260; i++) { const a = Math.random() * TAU; const r = Math.random() * 26; marks.fillRect(Math.round(b.x + Math.cos(a) * r), Math.round(b.y + Math.sin(a) * r * 0.7), 2, 1); }
       for (const o of opps) {
         const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1;
-        if (d < reach && o.act !== 'air') hurt(o, damage * (1.15 - d / reach * 0.7), dx / d * 170, dy / d * 170);
+        if (d < reach && o.act !== 'air') hurt(o, damage * (1.15 - d / reach * 0.7), dx / d * 170, dy / d * 170, { type });
       }
     }
     // The bottle breaks: a flash, black ground and flames on every free place around
@@ -3109,7 +3160,7 @@ window.sosaChiraq = (() => {
     function finishRound() {
       last = { points: Math.round(score.points), seconds: Math.floor(time), opps: score.opps, snitches: score.snitches, feins: score.feins, gang: score.gang, police: score.police, level, isRecord: score.points > record };
       if (last.isRecord) { record = last.points; try { localStorage.setItem('sosa', record); } catch { /* private window */ } }
-      if (last.points > reached) { reached = last.points; store({ 'sosa-fits': reached }); }       // also a fit that came with the last shot
+      unlock(); writeDown();       // also what came with the last shot
       if (!best || last.points > best.points) best = last;
       if (player) post(last);
     }
@@ -3146,10 +3197,12 @@ window.sosaChiraq = (() => {
     const store = (values) => { for (const [key1, value] of Object.entries(values)) try { if (value) localStorage.setItem(key1, value); else localStorage.removeItem(key1); } catch { /* private window */ } };
     // What the server remembers is added to what this browser knows.
     function adopt(data) {
-      rank = data.rank; reached = Math.max(reached, data.fits, data.best); record = Math.max(record, data.best); everything = everything || data.all;
-      store({ sosa: record, 'sosa-fits': reached, 'sosa-all': everything && !allFits ? 1 : 0 });
+      rank = data.rank; reached = Math.max(reached, data.fits);
+      for (const [what, many] of Object.entries(data.done || {})) done[what] = Math.max(done[what] || 0, many);
+      record = Math.max(record, data.best); everything = everything || data.all;
+      store({ sosa: record, 'sosa-fits': reached, 'sosa-done': JSON.stringify(done), 'sosa-all': everything && !allFits ? 1 : 0 });
     }
-    const mine = () => ({ token: player.token, fits: reached, all: everything && !allFits });
+    const mine = () => ({ token: player.token, fits: reached, done, all: everything && !allFits });
     async function sync() {
       if (!player) return;
       try { adopt(await ask('me', mine())); } catch (error) { if (error.status === 401) { player = null; store({ 'sosa-player': '' }); if (state === 'choose') openName(); } throw error; }
@@ -3175,14 +3228,15 @@ window.sosaChiraq = (() => {
       if (last === round) posted = 'NOT SAVED';
     }
 
-    // Enough points for the next fit: it stays open for good, but it can be worn only in a new round.
+    // What was won stays open for good, but a fit can be worn and a map played only in a new round.
     function unlock() {
-      const i = nextFit();
-      if (i < 0 || score.points < OUTFITS[i].need) return;
-      reached = OUTFITS[i].need;
-      try { localStorage.setItem('sosa-fits', reached); } catch { /* private window */ }
-      opened = { fit: i, left: 4 };
-      sound.level();
+      if (allFits) return;
+      const here = `map${ground1}`; const points = Math.floor(score.points);
+      if (points > (done[here] || 0)) { done[here] = points; fresh = fresh || time; }
+      if (level > (done.level || 0)) { done.level = level; fresh = fresh || time; }
+      const won = shut.filter((one) => one.open());
+      if (won.length) { shut = shut.filter((one) => !won.includes(one)); opened.push(...won.map(({ name, color }) => ({ name, color, left: 4 }))); sound.level(); }
+      if (won.length || (fresh && time > fresh + 3)) writeDown();
     }
 
     /* ----- Levels and perks ----- */
@@ -3299,8 +3353,8 @@ window.sosaChiraq = (() => {
         const big = o.kind === 'boss' ? 8 : 0;
         if (along > long + 4 + big || beside > 17 + big || o.act === 'air') continue;
         // The car stops on a boss, only the first hit of a ride hurts him.
-        if (big) { if (hero.speed > 40) { if (!hero.rammed) hurt(o, 99, 0, 0); hero.rammed = true; sound.bump(); if (!calm) shake = Math.max(shake, 6); } const d = Math.hypot(dx, dy) || 1; hero.speed = 0; hero.x -= dx / d * 90 * dt; hero.y -= dy / d * 90 * dt; continue; }
-        if (hero.speed > 40) { hurt(o, 99, c * hero.speed * 1.1 - n * between(-60, 60), n * hero.speed * 1.1 + c * between(-60, 60)); sound.bump(); if (!calm) shake = Math.max(shake, 3); } else { const d = Math.hypot(dx, dy) || 1; o.x += dx / d * 60 * dt; o.y += dy / d * 60 * dt; }
+        if (big) { if (hero.speed > 40) { if (!hero.rammed) hurt(o, 99, 0, 0, { type: 'car' }); hero.rammed = true; sound.bump(); if (!calm) shake = Math.max(shake, 6); } const d = Math.hypot(dx, dy) || 1; hero.speed = 0; hero.x -= dx / d * 90 * dt; hero.y -= dy / d * 90 * dt; continue; }
+        if (hero.speed > 40) { hurt(o, 99, c * hero.speed * 1.1 - n * between(-60, 60), n * hero.speed * 1.1 + c * between(-60, 60), { type: 'car' }); sound.bump(); if (!calm) shake = Math.max(shake, 3); } else { const d = Math.hypot(dx, dy) || 1; o.x += dx / d * 60 * dt; o.y += dy / d * 60 * dt; }
       }
       opps = opps.filter((o) => !o.gone);
       if ((hero.hum = (hero.hum || 0) - dt) <= 0) { hero.hum = 0.09; sound.motor(hero.speed / speed); }
@@ -3452,8 +3506,8 @@ window.sosaChiraq = (() => {
           if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < (o.kind === 'boss' ? 15 : 8)) { if (through) met.push([u, o]); else { t = u; hit = o; } }
         }
         s.left -= Math.hypot(nx - s.x, ny - s.y);
-        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * s.push, s.vy * s.push, { by: s.by }); if (through.size >= s.most) s.left = 0; }
-        if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * s.push, s.vy * s.push, { by: s.by }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
+        for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * s.push, s.vy * s.push, { by: s.by, type: s.type }); if (through.size >= s.most) s.left = 0; }
+        if (s.boom && (hit || t < 1)) { pop(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, s); s.left = 0; } else if (hit) { hurt(hit, s.damage, s.vx * s.push, s.vy * s.push, { by: s.by, type: s.type }); s.left = 0; } else if (t < 1) { burst(s.x + (nx - s.x) * t, s.y + (ny - s.y) * t, 13, 3, ['#ffcf3f', '#fff3a8', '#a6aab8'], 40); s.left = 0; sound.clank(); }
         s.x = nx; s.y = ny; s.first = false;
       }
       shots = shots.filter((s) => s.left > 0);
@@ -3906,13 +3960,12 @@ window.sosaChiraq = (() => {
       });
       const coming = nextFit();
       if (coming >= 0) {
-        const from = coming ? OUTFITS[coming - 1].need || 0 : 0;
         pen.fillStyle = '#4a3a10'; pen.fillRect(right - room + 6, y + 21, room - 6, 1);
-        pen.fillStyle = OUTFITS[coming].color; pen.fillRect(right - room + 6, y + 21, Math.floor((room - 6) * clamp((score.points - from) / (OUTFITS[coming].need - from))), 1);
+        pen.fillStyle = OUTFITS[coming].color; pen.fillRect(right - room + 6, y + 21, Math.floor((room - 6) * part(fitTasks(coming))), 1);
       }
-      if (opened && opened.left > 0) {
-        const o = OUTFITS[opened.fit]; const at = Math.round(H * 0.24);
-        middle(pen, `${o.name} FIT`, W / 2, at, o.color, 2); middle(pen, 'UNLOCKED', W / 2, at + 15, '#ffcf3f', 2);
+      if (opened.length) {
+        const [o] = opened; const at = Math.round(H * 0.24);
+        middle(pen, o.name, W / 2, at, o.color, 2); middle(pen, 'UNLOCKED', W / 2, at + 15, '#ffcf3f', 2);
       }
       bossBar();
       const by = Math.min(5, 1 + Math.floor(combo.count / 5));
@@ -3949,6 +4002,12 @@ window.sosaChiraq = (() => {
       // A locked one is only a shadow.
       if (!unlocked(i)) { const ink = picture.getContext('2d'); ink.globalCompositeOperation = 'source-atop'; ink.fillStyle = '#2b2d3e'; ink.fillRect(0, 0, w, h); }
       return picture;
+    });
+    // What is left to do: [text, color] of every task
+    const todo = (tasks) => tasks.map(([what, many]) => {
+      const is = amount(what); const [, kind, i] = /^(boss|map)(\d)$/.exec(what) || [];
+      const text = kind === 'boss' ? `KILL ${BOSSES[MAPS[i].id].name}` : `${kind ? `${MAPS[i].short || MAPS[i].name} SCORE` : COUNTED[what]} ${count(Math.min(is, many))}/${count(many)}`;
+      return [text, is >= many ? '#39ff7a' : '#ffcf3f'];
     });
     const padlock = (x, y, color) => { pen.fillStyle = color; pen.fillRect(x + 1, y, 5, 1); pen.fillRect(x + 1, y, 1, 4); pen.fillRect(x + 5, y, 1, 4); pen.fillRect(x, y + 4, 7, 5); pen.fillStyle = '#0a0912'; pen.fillRect(x + 3, y + 6, 1, 2); };
     function chooser(now) {
@@ -4014,8 +4073,7 @@ window.sosaChiraq = (() => {
         middle(pen, o.name, column + x, nameAt, '#ffffff', 2);
         wrap(FITS[o.id].text, 1, words1).forEach((line, k) => middle(pen, line, column + x, nameAt + 17 + k * 9, '#ffcf3f'));
         if (unlocked(i)) { frameBox(play1.x + x, play1.y, play1.w, play1.h, '#39ff7a', 'rgb(10 40 22 / 0.85)'); middle(pen, 'PLAY', column + x, play1.y + 5, '#39ff7a', 2); } else {
-          const text = `${count(o.need)} IN ONE ROUND`; const at = Math.round(column + x - (wide(text) + 10) / 2);
-          padlock(at, play1.y + 5, '#ffcf3f'); write(pen, text, at + 10, play1.y + 8, '#ffcf3f');
+          todo(fitTasks(i)).forEach(([text, color], k) => { middle(pen, text, column + x, play1.y + 2 + k * 9, color); if (!k) padlock(Math.round(column + x - wide(text) / 2) - 11, play1.y, '#ffcf3f'); });
         }
       }
       // The neighbours are painted ahead, one in a frame, so that the first swipe does not stutter
@@ -4042,7 +4100,7 @@ window.sosaChiraq = (() => {
       const o = OUTFITS[outfit]; const open = unlocked(outfit);
       frameBox(show.x, show.y, show.w, show.h, o.color, 'rgb(18 16 30 / 0.85)');
       const turn1 = calm ? 0 : side(o.back ? since * 1.1 : Math.sin(since * 0.9) * 0.9 + (Math.floor(since / 7) % 2 ? since * 0.9 : 0), 24);
-      const about = wrap(FITS[o.id].text, 1, show.w - 8); const most1 = Math.max(...OUTFITS.map((one) => wrap(FITS[one.id].text, 1, show.w - 8).length)) * 8 + 2;
+      const about = wrap(FITS[o.id].text, 1, show.w - 8); const most1 = Math.max(...OUTFITS.map((one) => wrap(FITS[one.id].text, 1, show.w - 8).length)) * 8 + 2 + (nextFit() < 0 ? 0 : 18);
       const big = Math.min(4.5, fits(show.w - 4, show.h - 32 - most1)); const bw = Math.round(24 * big); const bh = Math.round(35 * big);
       const bx = Math.round(show.x + (show.w - bw) / 2); const by = show.y + Math.round((show.h - 26 - most1 - bh) / 2) + 2;
       const g = glow(Math.floor(bw / 2), o.color); pen.drawImage(g, Math.round(show.x + show.w / 2) - Math.floor(bw / 2), by + bh - Math.round(g.height * 0.62));
@@ -4051,8 +4109,9 @@ window.sosaChiraq = (() => {
       about.forEach((line, i) => middle(pen, line, show.x + show.w / 2, show.y + show.h - 14 - most1 + i * 8, '#ffcf3f'));
       if (open) middle(pen, touch ? 'TAP TO PLAY' : 'SPACE PLAYS', show.x + show.w / 2, show.y + show.h - 13, '#39ff7a');
       else {
-        const text = `${count(o.need)} IN ONE ROUND`; const at = Math.round(show.x + (show.w - wide(text) - 10) / 2);
-        padlock(at, show.y + show.h - 16, '#ffcf3f'); write(pen, text, at + 10, show.y + show.h - 13, '#ffcf3f');
+        const list = todo(fitTasks(outfit)); const at = show.y + show.h - 4 - list.length * 9;
+        list.forEach(([text, color], i) => middle(pen, text, show.x + show.w / 2, at + i * 9, color));
+        padlock(show.x + 5, show.y + 5, '#ffcf3f');
       }
       cards = OUTFITS.map((one, i) => {
         const x = grid.x + (i % cols) * (cell.w + gap); const y = grid.y + Math.floor(i / cols) * (cell.h + gap); const on = i === outfit;
@@ -4061,7 +4120,7 @@ window.sosaChiraq = (() => {
         pen.globalAlpha = on || !unlocked(i) ? 1 : 0.6;
         pen.drawImage(figure(i, small, 0, w, h), Math.round(x + (cell.w - w) / 2), y + 2 + Math.round((cell.h - 13 - h) / 2));
         pen.globalAlpha = 1;
-        const text = unlocked(i) ? one.name : count(one.need);
+        const text = unlocked(i) ? one.name : `${Math.floor(part(fitTasks(i)) * 100)}%`;
         if (!unlocked(i)) padlock(Math.round(x + cell.w / 2) - 3, y + Math.round(cell.h / 2) - 4, '#ffcf3f');
         middle(pen, text, x + cell.w / 2, y + cell.h - 9, on ? '#ffffff' : unlocked(i) ? '#7c8091' : '#c98a1c');
         return { x, y, w: cell.w, h: cell.h };
@@ -4106,10 +4165,11 @@ window.sosaChiraq = (() => {
         const cx = x + 8 + (tall ? 0 : i * (cw + gap)); const cy = y + 26 + (tall ? i * (ch + gap) : 0); const open = mapOpen(i); const on = m.on === i;
         frameBox(cx, cy, cw, ch, on ? one.color : '#353946', '#0a0912');
         const view = mapView(i, cw - 4, ch - 24);
-        if (view) pen.drawImage(view, cx + 2, cy + 2); else middle(pen, 'PAINTING THE MAP...', cx + cw / 2, cy + Math.round(ch / 2) - 12, '#7c8091');
+        if (view) pen.drawImage(view, cx + 2, cy + 2); else if (open) middle(pen, 'PAINTING THE MAP...', cx + cw / 2, cy + Math.round(ch / 2) - 12, '#7c8091');
         if (!open) {
           pen.fillStyle = 'rgb(8 7 14 / 0.72)'; pen.fillRect(cx + 2, cy + 2, cw - 4, ch - 24);
-          const by = cy + Math.round((ch - 24) / 2) - 10; padlock(Math.round(cx + cw / 2) - 3, by, '#ffcf3f'); middle(pen, 'LOCKED', cx + cw / 2, by + 14, '#ffcf3f');
+          const list = todo(mapTasks(i)).flatMap(([text, color]) => wrap(text, 1, cw - 10).map((line) => [line, color]));
+          const by = cy + 2 + Math.round((ch - 24 - 14 - list.length * 9) / 2); padlock(Math.round(cx + cw / 2) - 3, by, '#ffcf3f'); list.forEach(([line, color], k) => middle(pen, line, cx + cw / 2, by + 15 + k * 9, color));
         }
         middle(pen, one.short && wide(one.name, 2) + 30 > cw ? one.short : one.name, cx + cw / 2, cy + ch - 16, open ? (on ? '#ffffff' : '#a6aab8') : '#c98a1c', 2);
         if (i === ground1) { pen.fillStyle = '#39ff7a'; pen.fillRect(cx + 7, cy + ch - 13, 5, 5); }
@@ -4162,9 +4222,9 @@ window.sosaChiraq = (() => {
       m.busy = true; m.note = '';
       try {
         // A new player on the same device does not take over the fits of the one before.
-        const data = await ask('enter', { name: m.name, pin: m.text, fresh: m.fresh, fits: m.change ? 0 : reached, all: !m.change && everything && !allFits });
+        const data = await ask('enter', { name: m.name, pin: m.text, fresh: m.fresh, fits: m.change ? 0 : reached, done: m.change ? {} : done, all: !m.change && everything && !allFits });
         if (state === 'over') return;
-        if (m.change) { reached = 0; record = 0; everything = allFits; }
+        if (m.change) { reached = 0; done = {}; record = 0; everything = allFits; }
         player = { name: data.name, token: data.token }; store({ 'sosa-player': JSON.stringify(player) });
         adopt(data);
         if (!unlocked(outfit)) outfit = 0;
@@ -4306,7 +4366,8 @@ window.sosaChiraq = (() => {
     }
 
     function endCard() {
-      const coming = nextFit(); const w = 148; const h = (coming < 0 ? 141 : 155) + (posted ? 11 : 0); const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2) - (H > W ? 20 : 6);
+      // On a phone lying on its side there is room only for some of the tasks: the open ones first.
+      const coming = nextFit(); const w = 148; const left1 = coming < 0 ? [] : todo(fitTasks(coming)).sort((a, b) => (a[1] === '#39ff7a') - (b[1] === '#39ff7a')).slice(0, Math.max(0, Math.floor((H - 172) / 9))); const h = (coming < 0 ? 141 : 154 + left1.length * 9) + (posted ? 11 : 0); const x = Math.round((W - w) / 2); const y = Math.round((H - h) / 2) - (H > W ? 20 : 6);
       pen.fillStyle = 'rgb(6 4 12 / 0.55)'; pen.fillRect(0, 0, W, H);
       frameBox(x, y, w, h, '#f0505a', 'rgb(10 8 18 / 0.92)');
       middle(pen, 'OPPS GOT YOU', W / 2, y + 9, '#f0505a', 2);
@@ -4314,7 +4375,7 @@ window.sosaChiraq = (() => {
         const color = i === 8 ? '#39ff7a' : i === 7 ? '#ffcf3f' : i ? '#a6aab8' : '#ffffff';
         write(pen, a, x + 14, y + 30 + i * 11, color); write(pen, b, x + w - 14 - wide(b), y + 30 + i * 11, color);
       });
-      if (coming >= 0) middle(pen, `${count(OUTFITS[coming].need - last.points)} MORE FOR THE NEXT FIT`, W / 2, y + h - 27, OUTFITS[coming].color);
+      if (coming >= 0) { const at = y + h - 26 - left1.length * 9; middle(pen, `NEXT FIT: ${OUTFITS[coming].name}`, W / 2, at, OUTFITS[coming].color); left1.forEach(([text, color], i) => middle(pen, text, W / 2, at + 9 + i * 9, color)); }
       if (since > 0.9 && Math.floor(since * 1.6) % 2 === 0) middle(pen, touch ? 'TAP TO PLAY AGAIN' : 'SPACE PLAYS AGAIN', W / 2, y + h - 13, '#39ff7a');
     }
 
@@ -4538,7 +4599,7 @@ window.sosaChiraq = (() => {
       if (state === 'perks') { flash = Math.max(0, flash - dt); say(loot ? (touch ? (W < 300 ? '' : 'Tap one card.') : 'Left and right arrows choose, Space takes one card.') : SKILLS[offers[0]] ? (touch ? (W < 300 ? '' : 'Tap one skill. It stays until the end of the round.') : 'Left and right arrows choose, Space takes one skill. It stays until the end of the round.') : touch ? 'Level up. Tap a perk.' : 'Level up. Left and right arrows choose, Space takes the perk.'); }
       if (state === 'choose') say(menu ? (touch ? '' : { code: 'Enter runs the command, Escape closes the menu.', name: 'Type your name, Enter goes on.', pin: 'Type 4 digits, Enter goes on, Escape goes back.', ladder: 'Escape closes the ladder.', maps: 'Arrows choose, Space takes the map, Escape closes.' }[menu.kind]) : touch ? '' : ladder ? 'Arrows choose, Space starts, M opens the maps, L the ladder, C the commands.' : 'Arrows choose, Space starts, M opens the maps, C the commands.');
       words.style.bottom = state === 'playing' && touch && H > W && swap() ? `${Math.ceil((H - takeButton().y + 5) * scale)}px` : '';       // not over the button
-      if (state === 'playing') { if (opened) opened.left -= dt; advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
+      if (state === 'playing') { if (opened.length && (opened[0].left -= dt) <= 0) opened.shift(); advance(dt); if (state === 'playing') unlock(); say(note && time < note.until ? note.text : time < 6 ? how() : hero.car > 0 ? 'Drive over the Opps. Nothing can hurt you in the car.' : WEAPONS[hero.weapon].throws ? (touch ? 'One throw. Aim with the right stick and let go.' : 'One throw. Space throws it where you look.') : swap() ? `${touch ? 'Tap TAKE' : 'Press E'} to change your ${WEAPONS[gun()].name} for this one.` : ''); }
       if (state === 'dying') { advance(dt * 0.35); say(''); if (since > 1.5) { state = 'dead'; since = 0; say(`Opps got you. Score ${count(last.points)}, survived ${clockText(last.seconds)}.`); } } else if (state === 'dead') { siren = 0; }
       if (state !== 'over') draw(now);
     }

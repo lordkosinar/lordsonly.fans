@@ -2,6 +2,8 @@
 // Bindings: DB (D1, tables in schema.sql), PEPPER (secret), LIMIT (rate limit for one address).
 const ORIGINS = ['https://www.lordsonly.fans', 'https://lordsonly.fans'];
 const FITS = ['puffer', 'denim', 'polo', 'white', 'black', 'slogan', 'aqua', 'pattern', 'religion'];
+// What the player did in all his rounds, with the most that is taken. The biggest number of every count stays.
+const DONE = { pistol: 1e6, smg: 1e6, shotgun: 1e6, rifle: 1e6, bomb: 1e6, car: 1e6, police: 1e6, gang: 1e6, high: 1e6, belly: 1e5, bellied: 1e6, geek: 1e5, level: 1000, boss0: 1e5, boss1: 1e5, boss2: 1e5, boss3: 1e5, map0: 1e8, map1: 1e8, map2: 1e8, map3: 1e8 };
 const NAME = /^[A-Z0-9_-]{2,12}$/;
 const TRIES = 5; const LOCK = 15 * 60 * 1000;          // so many wrong PINs close a name for a while
 const TOP = 50;
@@ -22,7 +24,7 @@ const whole = (value, most) => { if (!Number.isInteger(value) || value < 0 || va
 
 async function standing(env, player) {
   const before = player.best ? await env.DB.prepare('SELECT COUNT(*) AS n FROM players WHERE best > ?1 OR (best = ?1 AND best_at < ?2)').bind(player.best, player.best_at).first('n') : null;
-  return { name: player.name, best: player.best, fits: player.fits, all: Boolean(player.everything), rank: before === null ? 0 : before + 1 };
+  return { name: player.name, best: player.best, fits: player.fits, done: JSON.parse(player.done), all: Boolean(player.everything), rank: before === null ? 0 : before + 1 };
 }
 async function who(env, body) {
   if (typeof body.token !== 'string' || body.token.length !== 48) throw new Stop(401, 'token');
@@ -39,8 +41,11 @@ async function open(env, id) {
 // What was unlocked before is only added, never taken away.
 async function keep(env, player, body) {
   const fits = Math.max(player.fits, whole(body.fits ?? 0, 1e9)); const everything = player.everything || (body.all === true ? 1 : 0);
-  if (fits !== player.fits || everything !== player.everything) await env.DB.prepare('UPDATE players SET fits = MAX(fits, ?), everything = MAX(everything, ?) WHERE id = ?').bind(fits, everything, player.id).run();
-  return { ...player, fits, everything };
+  const before = JSON.parse(player.done); const now = { ...before }; const sent = body.done && typeof body.done === 'object' ? body.done : {};
+  for (const [what, most] of Object.entries(DONE)) if (Object.hasOwn(sent, what)) now[what] = Math.max(before[what] || 0, whole(sent[what], most));
+  const done = JSON.stringify(now);
+  if (fits !== player.fits || everything !== player.everything || done !== player.done) await env.DB.prepare('UPDATE players SET fits = MAX(fits, ?), everything = MAX(everything, ?), done = ? WHERE id = ?').bind(fits, everything, done, player.id).run();
+  return { ...player, fits, everything, done };
 }
 
 const routes = {
@@ -86,7 +91,7 @@ const routes = {
     if (now - player.round_at < seconds * 950 - 3000 || opps > seconds * 4 + 60 || points > (seconds + 1) * 10 + opps * 2500 || points < seconds * 10 - 20) throw new Stop(422, 'score');
     const ended = await env.DB.prepare('UPDATE sessions SET round_at = 0 WHERE token = ? AND round_at = ? RETURNING token').bind(player.token, player.round_at).first();
     if (!ended) throw new Stop(409, 'round');
-    await env.DB.prepare('UPDATE players SET best = ?1, best_at = ?2, seconds = ?3, level = ?4, opps = ?5, fit = ?6, fits = MAX(fits, ?1) WHERE id = ?7 AND best < ?1').bind(points, now, seconds, level, opps, FITS.includes(body.fit) ? body.fit : '', player.id).run();
+    await env.DB.prepare('UPDATE players SET best = ?1, best_at = ?2, seconds = ?3, level = ?4, opps = ?5, fit = ?6 WHERE id = ?7 AND best < ?1').bind(points, now, seconds, level, opps, FITS.includes(body.fit) ? body.fit : '', player.id).run();
     player = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(player.id).first();
     return standing(env, await keep(env, player, body));
   },
@@ -104,7 +109,7 @@ export default {
       if (origin && !ORIGINS.includes(origin)) throw new Stop(403, 'origin');
       if (['name', 'enter'].includes(path) && env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || '' })).success) throw new Stop(429, 'slow');
       const text = await request.text();
-      if (text.length > 1000) throw new Stop(413, 'long');
+      if (text.length > 2000) throw new Stop(413, 'long');
       let body; try { body = JSON.parse(text); } catch { throw new Stop(400, 'bad'); }
       if (!body || typeof body !== 'object') throw new Stop(400, 'bad');
       return answer(200, await routes[path](env, body));
