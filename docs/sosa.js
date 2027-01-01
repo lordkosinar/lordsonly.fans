@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
-  const VERSION = 64;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 65;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -168,6 +168,14 @@ window.sosaChiraq = (() => {
       name: 'THE PUSHA', life: 420, speed: 56, fast: 66, color: '#9fb4ff', keeps: [100, 165], feins: 4,
       swing: { damage: 30, reach: 46, warn: 0.55, wait: 1 },
       toss: { damage: 45, warn: 0.6, fly: 1, reach: 32, count: [3, 4], every: [4.6, 3.4], far: 280, fire: { seconds: 4, damage: 8, tick: 0.5 } },
+    },
+    // dunk: jumps over everything to the player, fixed: so long before he lands the place does not change any more, wave: runs away from that place and hurts less. In the air nothing hits him.
+    // ball: bounces from walls and wrecks until its time is over or until it hits somebody. He takes turns with the two.
+    arena: {
+      name: 'THE MENACE', life: 480, speed: 60, fast: 70, color: '#ff9d3b', every: [4.2, 3],
+      swing: { damage: 35, reach: 46, warn: 0.5, wait: 1 },
+      dunk: { damage: 50, warn: 0.45, fly: 1.3, fixed: 0.8, reach: 40, far: 300, high: 84, times: [1, 2], rest: 1.4, wave: { damage: 20, speed: 120, reach: 85 } },
+      ball: { damage: 30, warn: 0.6, speed: 175, seconds: 4.5, count: [1, 2] },
     },
   };
   const bossChance = (level, minutes) => (level < BOSS.from ? 0 : Math.min(BOSS.most, BOSS.base + (level - BOSS.from) * BOSS.level + minutes * BOSS.minute));
@@ -271,6 +279,7 @@ window.sosaChiraq = (() => {
     navy: ramp('0a1026 131d42 1f2f63 304887 4c69ae'),
     black: ramp('08080e 12121b 1e1f2c 2f3143 484b62'),
     check: ramp('0b0e20 161b36 272e52 434a6c 73788f a3a7b6 d6d9e6'), durag: ramp('08090f 0e101a 171a28 242839 3a3f54'),
+    dye: ramp('7a5a14 b98f22 eec53c ffe573 fff6b8'), mesh: ramp('2b2d1a 454829 62653c 83855a a3a47c'), violet: ramp('24123f 41206c 62359a 8a55c4 b98bea dfc6ff'), mirror: ramp('0c2a5a 1453a8 2a8be6 7cc8ff d8f2ff'),
     gray: ramp('23242e 3b3d4a 585b6b 7c8091 a6aab8'),
     green: ramp('0c1f12 18381f 28582f 3f7f43 6cab62'),
     olive: ramp('1a200c 303b16 4c5c22 6f8436 9db257'),
@@ -746,9 +755,33 @@ window.sosaChiraq = (() => {
     parts.push(ball([0, 0, 16.2], [4.2, 5.9, 6.1], C.check, cloth(16.2)), ball([0, 0, 11.8], [4.4, 5.9, 3.9], C.check, cloth(11.8)));
     parts.push(tube([1.4, -2.8, 21.3], [3.4, -1, 19.2], 0.9, C.check, () => flat(C.check, -0.3)), tube([1.4, 2.8, 21.3], [3.4, 1, 19.2], 0.9, C.check, () => flat(C.check, -0.22)), ball([-0.9, 0, 21.2], [3.2, 4, 1.4], C.check, () => flat(C.check, -0.25)));
   }
+  // The Menace: a short mesh top with an orange edge, shiny violet leggings, leather on the arms, leopard spots in dyed hair
+  function meshTop(parts) {
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const beside = Math.abs(q[1]); const front = n[0] > 0;
+      const deep = Math.min(2.3, front ? (z - 13.8) * 0.55 : (z - 17.4) * 0.8);                     // half of the width of the opening
+      const edge = beside - deep; const arm = z > 15.6 ? 5.1 - (z - 15.6) * 0.27 - beside : 9;
+      if (z < 11.7) return flat(C.skin2, front && beside < 0.35 && Math.abs(z - 10.9) < 0.4 ? -0.35 : 0);
+      if (edge < 0 || arm < 0) return flat(C.skin2, front && beside < 0.3 ? -0.12 : 0);
+      if (edge < 0.8 || arm < 0.7 || z < 12.3) return flat(C.orange, 0.12);
+      return flat(C.mesh, (Math.floor(q[1] * 1.5 + 40) + Math.floor(z * 1.5)) % 2 ? 0.1 : -0.06);
+    };
+    parts.push(ball([0, 0, 16.4], [3.7, 5.3, 6], C.mesh, cloth(16.4)), ball([0, 0, 12.2], [3.4, 4.5, 3.4], C.skin2, cloth(12.2)), box([0, 0, 9.8], [3.2, 4.3, 0.9], C.violet, (q) => (q[2] > 0.3 ? flat(C.orange, 0.1) : undefined)));
+  }
+  const glitter = (q, n) => { const d = noise(q[0] * 2 + q[1] * 2.4 + 30, q[2] * 2.2); return n[1] * n[1] > 0.1 && Math.abs(q[0] - 0.5) < 0.22 ? flat(C.orange, 0.05) : flat(C.violet, d > 0.86 ? 0.42 : d > 0.66 ? 0.16 : d < 0.2 ? -0.12 : 0); };
+  // Seen from above the spots lie in rows, every one a dark ring that is open somewhere. Orange on top, yellow on the sides.
+  function leopard(q) {
+    const far = Math.acos(clamp(q[2] / (Math.hypot(...q) || 1), -1, 1)) * 4.1; const a = Math.atan2(q[1], q[0]); const x = Math.cos(a) * far + 40; const y = Math.sin(a) * far + 40;
+    const size = 2.35; const j = Math.floor(y / size); const u = x / size + (j % 2) * 0.5; const i = Math.floor(u);
+    const c = chance(i * 5.1 + j * 13.7); const dx = (u - i - 0.5) * size + (c - 0.5) * 0.5; const dy = y - (j + 0.5) * size + (chance(i * 9 + j) - 0.5) * 0.4;
+    const d = Math.hypot(dx, dy); const open = Math.abs(turn(Math.atan2(dy, dx), c * TAU)) < 0.5;
+    if (d < 0.95 && d > 0.38 && !open) return flat(C.hair, -0.25);
+    return d <= 0.38 ? flat(C.orange, -0.08) : far < 3.1 + (c - 0.5) ? flat(C.orange, 0.08) : flat(C.dye, 0.12);
+  }
   // The bosses, in the order of BOSSES
   const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, tank: true, vest: kingTop, ink: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' },
-    { skin: C.skin, rag: C.durag, goatee: C.hair, sleeve: C.check, vest: checkedJacket, long: true, wide: true, checked: true, pants: C.check, baggy: true, shoes: C.white, laces: C.gray }];
+    { skin: C.skin, rag: C.durag, goatee: C.hair, sleeve: C.check, vest: checkedJacket, long: true, wide: true, checked: true, pants: C.check, baggy: true, shoes: C.white, laces: C.gray },
+    { skin: C.skin2, tank: true, vest: meshTop, ink: 'dark', cuffed: C.plum, watch: C.neon, leopard: true, shades: true, mirror: C.mirror, rings: true, pants: C.violet, shiny: true, shoes: C.black, sole: true }];
   const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
 
   /*
@@ -797,7 +830,7 @@ window.sosaChiraq = (() => {
         const denim = (low) => (q, n) => flat(look.pants, (low && Math.abs(((q[2] + 20) % 1.7) - 0.8) < 0.3 ? -0.2 : 0) + (n[0] > 0.5 ? 0.1 : 0) + (noise(q[1] * 1.4 + 6, q[2] * 1.3) - 0.5) * 0.2);
         parts.push(tube(hip, knee, legWidth, look.pants, look.checked ? checked(2.9) : denim()), tube(knee, foot.map((v, i) => v + [0.2, 0, 0.7][i]), 2.85, look.pants, look.checked ? checked(2.9) : denim(true)));
       } else if (stripe) parts.push(tube(hip, knee, 2.6, look.pants, stripe), tube(knee, foot, 2.3, look.pants, stripe));
-      else parts.push(tube(hip, knee, legWidth, look.pants, look.camo || look.washed || look.stitched ? cloth : undefined), tube(knee, foot, legWidth * (look.torn ? 0.8 : 0.92), look.torn ? look.skin : look.pants, look.torn ? dirty : look.stitched ? (q, n, level) => cloth(q, n, level, true) : cloth));
+      else parts.push(tube(hip, knee, legWidth, look.pants, look.shiny ? glitter : look.camo || look.washed || look.stitched ? cloth : undefined), tube(knee, foot, legWidth * (look.torn ? 0.8 : 0.92), look.torn ? look.skin : look.pants, look.shiny ? glitter : look.torn ? dirty : look.stitched ? (q, n, level) => cloth(q, n, level, true) : cloth));
       if (look.boots) parts.push(tube([foot[0] + 0.3, foot[1], 3 + up], [foot[0] + 0.3, foot[1], 1.8 + up], 1.9, C.wheat));
       parts.push(ball([foot[0] + 1.2, foot[1], 1.3 + up], [look.bare ? 2.9 : 3.3, look.bare ? 1.5 : 1.9, 1.6], look.shoes || look.skin, look.sole ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[0] > 1.6 ? flat(C.black, 0.1) : undefined) : look.boots ? (q) => (q[2] < -0.8 ? flat(C.wood, -0.1) : q[2] > 0.5 && Math.abs(q[1]) < 0.8 && Math.floor(q[0] * 1.6 + 8) % 2 ? flat(C.wood, -0.05) : undefined) : look.laces ? (q) => (q[2] < -0.7 ? flat(C.white, 0.2) : q[2] > 0.5 && Math.abs(q[1]) < 0.9 && q[0] > -0.6 && q[0] < 2 && Math.floor(q[0] * 1.6 + 8) % 2 ? flat(look.laces, 0.15) : undefined) : undefined));
     }
@@ -825,11 +858,11 @@ window.sosaChiraq = (() => {
 
     // Arms
     const sleeve = look.sleeve || look.top;
-    const inked = look.ink ? (q) => (noise(q[0] * 1.7 + 3, q[2] * 1.7 + q[1] * 2) > 0.62 ? flat(look.skin, -0.22) : undefined) : undefined;
+    const inked = look.ink ? (q) => (noise(q[0] * 1.7 + 3, q[2] * 1.7 + q[1] * 2) > 0.62 ? flat(look.skin, look.ink === 'dark' ? -0.42 : -0.22) : undefined) : undefined;
     for (const s of [-1, 1]) {
       const shoulder = [0, s * (look.bare ? 4.8 : 5.6), 19.4];
       let hand = [2 - swing * s * 3.6, s * 7.4, 10.6]; let elbow = [-0.6 - swing * s * 1.6, s * 7.4, 14.6];
-      if (['glock', 'deagle', 'tec9', 'draco', 'vector'].includes(hold)) { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (TWO[hold]) { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (WEAPONS[hold]?.throws) { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
+      if (['glock', 'deagle', 'tec9', 'draco', 'vector'].includes(hold)) { if (s > 0) { hand = [10, 2.4, 17.8]; elbow = [5, 5.4, 16.8]; } } else if (TWO[hold]) { hand = [10, s * 3.8, 17.8]; elbow = [5, s * 6, 16.8]; } else if (WEAPONS[hold]?.throws || hold === 'basketball') { if (s > 0) { hand = [2.5, 8.2, 23.5]; elbow = [-1.2, 8.4, 18.6]; } } else if (hold) {
         hand = s > 0 ? [4.6, 3.6, 15.4] : [10.4, 1.4, 16.2]; elbow = s > 0 ? [0, 7.4, 15] : [4.6, -4.6, 15.2];
       }
       if (slack && !punch) { hand = [4.6 + swing * s * 2, s * 5.6, 10.2]; elbow = [2, s * 6.6, 14.6]; }
@@ -865,6 +898,7 @@ window.sosaChiraq = (() => {
         parts.push(tube(shoulder, cuff, 2.15, sleeve, look.stripe ? (q, n) => (n[2] > 0.45 && Math.abs(q[0]) < 0.8 ? flat(C.white, 0.15) : undefined) : look.number && s > 0 ? (q, n) => (n[1] > 0.25 && signAt(['111', '..1', '.11', '..1', '111'], (q[0] + 0.9) / 0.6, (1.5 - q[2]) / 0.55) ? flat(C.neon, 0.15) : undefined) : look.cuffs ? (q) => (q[2] < -1.1 ? flat(look.cuffs, -0.1) : flat(C.taupe, (Math.floor(q[0] * 1.3 + 40) + Math.floor(q[2] * 1.3 + 40)) % 2 ? -0.12 : 0.1)) : undefined));
         parts.push(tube(cuff, elbow, 1.6, look.skin, inked), tube(elbow, hand, 1.45, look.skin, inked));
       }
+      if (look.cuffed) parts.push(tube(shoulder.map((v, i) => mix(v, elbow[i], 0.55)), elbow, 2.2, look.cuffed, (q, n) => (Math.abs(n[0]) < 0.35 && Math.floor(q[2] * 1.3 + 20) % 2 ? flat(C.white, 0) : flat(look.cuffed, 0.12))));
       parts.push(ball(hand, look.bare ? [1.4, 1.4, 1.5] : [1.7, 1.6, 1.7], look.skin));
       if (tool === 'knuckles') parts.push(box([hand[0] + 1.3, hand[1], hand[2]], [0.8, 1.9, 0.8], C.gold, (q, n) => flat(C.gold, n[0] > 0.5 && Math.floor((q[1] + 9) / 0.9) % 2 ? -0.35 : -0.12)));
       if (look.watch && s < 0) parts.push(ball(hand.map((v, i) => mix(v, elbow[i], 0.32)), [1.9, 1.9, 1], look.watch === true ? C.gold : look.watch));
@@ -924,9 +958,9 @@ window.sosaChiraq = (() => {
     }
     if (look.band) parts.push(ball(at(-0.5, 0, 2.7), [5.5, 5.6, 3.4], C.green, (q) => (Math.abs(q[2]) > 1.25 ? null : Math.abs(q[2]) < 0.45 ? flat(C.puffer, 0.1) : flat(C.green, 0.12))));
     if (look.shades) {
-      const frame = look.shades === true ? C.white : look.shades; const low = look.rags ? 0.35 : 0; const [lens, arm] = look.rags ? [0.88, 0.26] : [0.7, 0.42];
+      const frame = look.shades === true ? C.white : look.shades; const low = look.mirror ? 0.6 : look.rags ? 0.35 : 0; const [lens, arm] = look.rags || look.mirror ? [0.88, 0.26] : [0.7, 0.42];
       for (const s of [-1, 1]) {
-        parts.push(ball(at(3.5 + low * 0.5, s * 1.85, 0.2 - low), [0.9, 1.75, 1.5], C.lens, (q) => (Math.hypot(q[1] / 1.75, (q[2] + (q[2] > 0 ? 0 : 0.1)) / 1.5) > lens ? flat(frame, look.rags ? 0 : 0.3) : flat(C.lens, q[2] > 0.2 ? 0.05 : -0.15))));
+        parts.push(ball(at(3.5 + low * 0.5, s * 1.85, 0.2 - low), [0.9, 1.75, 1.5], look.mirror || C.lens, (q) => (Math.hypot(q[1] / 1.75, (q[2] + (q[2] > 0 ? 0 : 0.1)) / 1.5) > lens ? flat(frame, look.rags ? 0 : 0.3) : look.mirror ? flat(look.mirror, q[2] > 0.5 ? 0.02 : -0.2) : flat(C.lens, q[2] > 0.2 ? 0.05 : -0.15))));
         parts.push(tube(at(3, s * 3.3, 0.6 - low), at(-0.6, s * 4.1, 0.4 - low * 0.5), arm, frame));
       }
       parts.push(tube(at(4.1 + low * 0.5, -0.9, 0.95 - low), at(4.1 + low * 0.5, 0.9, 0.95 - low), 0.36, frame));
@@ -935,7 +969,8 @@ window.sosaChiraq = (() => {
     else if (look.wild) {
       parts.push(ball(at(-0.6, 0, 1.4), [4.2, 4.2, 4], look.wild));
       for (let i = 0; i < 11; i++) { const c = chance(i * 5 + look.bare); const a = (i + c) / 11 * TAU; if (Math.cos(a) > 0.75) continue; parts.push(tube(at(Math.cos(a) * 3 - 0.6, Math.sin(a) * 3.2, 3), at(Math.cos(a) * (5.2 + c * 1.6) - 0.6, Math.sin(a) * (5.2 + c * 1.6), 1 + c * 6), 0.9, look.wild, () => flat(look.wild, i % 2 ? 0.12 : -0.15))); }
-    } else if (look.bald) { /* only the skin */ } else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair, look.braids ? (q, n) => flat(C.hair, Math.floor(q[1] * 1.1 + 40) % 2 ? 0.3 : -0.2) : undefined));
+    } else if (look.bald) { /* only the skin */ } else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), look.leopard ? [4.3, 4.2, 4.3] : [3.9, 4, 3.9], C.hair, look.leopard ? leopard : look.braids ? (q, n) => flat(C.hair, Math.floor(q[1] * 1.1 + 40) % 2 ? 0.3 : -0.2) : undefined));
+    if (look.rings) for (const s of [-1, 1]) parts.push(ball(at(0, s * 4.5, -1.9), [0.6, 0.5, 0.8], C.steel, () => flat(C.white, 0)));
     if (look.goatee) parts.push(ball(at(3.1, 0, -4.1), [1.5, 1.7, 1.6], look.goatee, () => flat(look.goatee, -0.1)), ...[-1, 1].map((s) => ball(at(1.3, s * 3.1, -2.6), [1.6, 0.9, 1.5], look.goatee, () => flat(look.goatee, -0.1))));
     if (look.beard) parts.push(ball(at(1.6, 0, -3.2), [2.7, 3, 2.6], look.beard, (q) => (q[2] > 1 ? null : flat(look.beard, noise(q[1] * 2 + 7, q[2] * 2) > 0.5 ? 0.15 : -0.1))));
     if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
@@ -966,9 +1001,12 @@ window.sosaChiraq = (() => {
     return parts;
   }
 
+  const basketball = (p, size) => ball(p, [size, size, size], C.orange, (q) => { const [x, y, z] = q.map((v) => v / size); return Math.abs(y) < 0.13 || Math.abs(z) < 0.13 || Math.abs(Math.hypot(y - 1.15, x) - 0.8) < 0.12 || Math.abs(Math.hypot(y + 1.15, x) - 0.8) < 0.12 ? flat(C.black) : flat(C.orange, 0.06); });
+  const rolling = (step1) => once(`basketball/${step1}`, () => render([basketball([0, 0, 0], 3.6)], { w: 24, h: 24, ox: 12, oy: 12, scale: 1.5, yaw: step1 / 6 * Math.PI }));
   // The weapon with its grip in the hand
   function weapon(kind, [x, y, z]) {
     const at = (a, b, c) => [x + a, y + b, z + c];
+    if (kind === 'basketball') return [basketball(at(0, 0, 3.6), 3.4)];
     if (kind === 'molotov') {
       // A bottle with a burning rag in its neck
       return [tube(at(0, 0, -1.6), at(0, 0, 2.6), 1.9, C.leaf, (q) => (q[2] > -1 && q[2] < 1.1 ? flat(C.cream, Math.abs(q[2]) < 0.3 ? -0.3 : 0.1) : flat(C.leaf, q[1] < -0.6 ? 0.35 : 0))), tube(at(0, 0, 3.4), at(0, 0, 6), 0.85, C.leaf, () => flat(C.leaf, 0.15)), tube(at(0, 0, 6), at(0.5, 0.9, 7.6), 0.75, C.white),
@@ -1055,7 +1093,7 @@ window.sosaChiraq = (() => {
   function bossPicture(who, angle, pose) {
     const a = side(angle, 8);
     return once(`boss${who}/${a}/${pose}`, () => render(person(KINGS[who], {
-      walk: typeof pose === 'number' ? pose / STEPS : null, punch: { lift: 0.15, swing: 1 }[pose] || 0, slack: pose === 'stun' ? 1 : 0, hold: pose === 'throw' ? 'molotov' : null, tool: pose === 'stun' ? null : KINGS[who].weapon, stride: 5.4,
+      walk: typeof pose === 'number' ? pose / STEPS : null, punch: { lift: 0.15, swing: 1 }[pose] || 0, slack: pose === 'stun' ? 1 : 0, hold: pose === 'throw' ? (KINGS[who].leopard ? 'basketball' : 'molotov') : null, tool: pose === 'stun' ? null : KINGS[who].weapon, stride: 5.4,
     }), { ...grown(FRAME), scale: BOSS.size, yaw: a / 8 * TAU }));
   }
   function fallenPicture(key, look, angle, far, size = 1) {
@@ -2292,6 +2330,7 @@ window.sosaChiraq = (() => {
     let level; let exp; let loot = null; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
     let tossed = [];               // the bottles of a boss in the air
+    let balls = []; let waves = []; // his basketballs and the waves from his landings
     let prize = '';                // the name of the boss whose skill is being chosen
     let last = null;               // result of the last finished round
     let best = null;               // the best round since the game was opened
@@ -2303,7 +2342,7 @@ window.sosaChiraq = (() => {
       hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, burnt: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0, thrown: null, rammed: false };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
-      opps = []; shots = []; bombs = []; fires = []; tossed = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
+      opps = []; shots = []; bombs = []; fires = []; tossed = []; balls = []; waves = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
       score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0, bosses: 0 };
       combo = { count: 0, left: 0 };
@@ -2497,7 +2536,7 @@ window.sosaChiraq = (() => {
       const b = clock.boss; b.id = 'done'; b.calm = BOSS.calm; b.prize = 1.4;
       score.points += POINTS.boss;
       float(`+${POINTS.boss}`, o.x - wide(`+${POINTS.boss}`, 2) / 2, o.y - 70, '#ffcf3f', 2);
-      tossed = []; fires = fires.filter((f) => !f.boss);
+      tossed = []; balls = []; waves = []; fires = fires.filter((f) => !f.boss);
       const turn1 = Math.random() * TAU;
       for (let i = 0; i < BOSS.mags; i++) putDown('mag', freePlace(o, turn1 + i / BOSS.mags * TAU, 30), BOSS.magLife);
       if (Math.random() < BAG.chance) { putDown('bag', o, BAG.life); float(EXTRAS.bag.name, o.x - wide(EXTRAS.bag.name) / 2, o.y - 50, BAG.unique.color); }
@@ -2553,9 +2592,34 @@ window.sosaChiraq = (() => {
         who.burnt = time + f.boss.tick; struck(null, who, f.boss.damage * rage(time, clock.rage));
       }
     }
-    // What a boss does. act: '' walks, lift and swing: hits around himself, aim and rush: runs at the player, stun, throw: bottles, rest
+    function throwBalls(o, whom) {
+      const { ball: b } = o.about; const count1 = b.count[o.wild ? 1 : 0]; const way1 = Math.atan2(whom.y - o.y, whom.x - o.x);
+      for (let i = 0; i < count1; i++) { const a = way1 + (count1 > 1 ? (i - 0.5) * 0.5 : 0); balls.push({ about: b, x: o.x, y: o.y, vx: Math.cos(a) * b.speed, vy: Math.sin(a) * b.speed, age: 0 }); }
+      sound.bump();
+    }
+    function bounces(dt) {
+      for (const b of balls) {
+        b.age += dt;
+        const x = b.x + b.vx * dt; const y = b.y + b.vy * dt;
+        const beside = x < 12 || x > WORLD.w - 12 || free(b.x, b.y, x, b.y, 4) < 1; const over = y < TOP + 10 || y > FLOOR - 6 || free(b.x, b.y, b.x, y, 4) < 1;
+        if (beside) b.vx = -b.vx; else b.x = x;
+        if (over) b.vy = -b.vy; else b.y = y;
+        if (!beside && !over && free(b.x - b.vx * dt, b.y - b.vy * dt, b.x, b.y, 4) < 1) { b.x -= b.vx * dt; b.y -= b.vy * dt; b.vx = -b.vx; b.vy = -b.vy; }      // straight into a corner
+        if ((beside || over) && seen(b.x, b.y, 0)) sound.bump();
+        smash({ x: b.x - b.vx * 0.05, y: b.y - b.vy * 0.05 }, b.about.damage, (who) => { if (b.done || Math.hypot(who.x - b.x, (who.y - b.y) * 1.2) > 13) return false; b.done = true; return true; }, 200);
+        if (b.age > b.about.seconds) b.done = true;
+        if (b.done) burst(b.x, b.y, 8, 10, ['#ff9d3b', '#d9651a', '#ffd08a'], 70);
+      }
+      balls = balls.filter((b) => !b.done);
+      for (const w of waves) {
+        const was = w.r; w.r += w.about.speed * dt;
+        smash(w, w.about.damage, (who) => { const d = Math.hypot(who.x - w.x, (who.y - w.y) * 1.35); if (w.met.has(who) || d > w.r || d < was - 6) return false; w.met.add(who); return true; }, 140);
+      }
+      waves = waves.filter((w) => w.r < w.about.reach);
+    }
+    // What a boss does. act: '' walks, lift and swing: hits around himself, aim and rush: runs at the player, stun, throw: bottles or a ball, crouch and air: jumps on the player, rest
     function reign(o, dt, whom) {
-      const { swing, rush, toss, name } = o.about; const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1;
+      const { swing, rush, toss, dunk, ball: ball1, name } = o.about; const again = (rush || toss || o.about).every[o.wild ? 1 : 0]; const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1;
       const start = (act, left) => { o.act = act; o.left = left; };
       const inReach = (who, part = 1) => Math.hypot(who.x - o.x, (who.y - o.y) * 1.35) < swing.reach * part;
       if (!o.wild && o.life < o.full * BOSS.wild) {
@@ -2585,12 +2649,29 @@ window.sosaChiraq = (() => {
         }
       } else if (o.act === 'throw') {
         o.angle = Math.atan2(dy, dx);
-        if (o.left <= 0) { throwBottles(o, toss, whom); start('rest', 0.35); }
+        if (o.left <= 0) { if (ball1) throwBalls(o, whom); else throwBottles(o, toss, whom); start('rest', 0.35); }
+      } else if (o.act === 'crouch') {
+        o.angle = Math.atan2(dy, dx);
+        if (o.left <= 0) { start('air', dunk.fly); o.goal = [whom.x, whom.y]; sound.motor(1); }
+      } else if (o.act === 'air') {
+        if (o.left > dunk.fixed) o.goal = [clamp(whom.x, 16, WORLD.w - 16), clamp(whom.y, TOP + 12, FLOOR - 8)];
+        const part = Math.min(1, dt / Math.max(dt, o.left + dt)); o.x += (o.goal[0] - o.x) * part; o.y += (o.goal[1] - o.y) * part;
+        if (o.left <= 0) {
+          [o.x, o.y] = o.goal; if (!calm) shake = Math.max(shake, 10); sound.blast(); burst(o.x, o.y, 3, 26, ['#8b8892', '#c2c6d2', '#ffffff'], 120);
+          const met = new Set();
+          smash(o, dunk.damage, (who) => { if (Math.hypot(who.x - o.x, (who.y - o.y) * 1.35) >= dunk.reach) return false; met.add(who); return true; }, 300);
+          waves.push({ about: dunk.wave, x: o.x, y: o.y, r: dunk.reach, met });
+          if (--o.again > 0) start('crouch', dunk.warn); else start('rest', dunk.rest);
+        }
       } else if (o.act && o.left <= 0) {
-        if (o.act === 'swing') o.wait = swing.wait; else o.rush = (rush || toss).every[o.wild ? 1 : 0];
+        if (o.act === 'swing') o.wait = swing.wait; else o.rush = again;
         o.act = '';
       } else if (!o.act && state === 'playing') {
-        if (o.wait <= 0 && inReach(whom, 0.8)) { start('lift', swing.warn); o.angle = Math.atan2(dy, dx); } else if (toss && o.rush <= 0 && d < toss.far && seen(o.x, o.y, 0)) start('throw', toss.warn); else if (o.about.keeps && seen(o.x, o.y, 0) && d < o.about.keeps[free(o.x, o.y, whom.x, whom.y, 6) === 1 ? 1 : 0]) keepAway(o, dt, whom, d); else if (rush && o.rush <= 0 && d > rush.near && d < rush.far && seen(o.x, o.y, 0) && inside(o.x, o.y) && free(o.x, o.y, whom.x, whom.y, 6) === 1) { start('aim', rush.warn); o.way = Math.atan2(dy, dx); o.again = o.wild ? 1 : 0; } else if (d > 26) {
+        if (o.wait <= 0 && inReach(whom, 0.8)) { start('lift', swing.warn); o.angle = Math.atan2(dy, dx); } else if (dunk && o.rush <= 0 && d < dunk.far && seen(o.x, o.y, 0)) {
+          // By turns. Without a free way to the player he jumps.
+          o.ball = !o.ball && free(o.x, o.y, whom.x, whom.y, 5) === 1;
+          if (o.ball) start('throw', ball1.warn); else { o.again = dunk.times[o.wild ? 1 : 0]; start('crouch', dunk.warn); }
+        } else if (toss && o.rush <= 0 && d < toss.far && seen(o.x, o.y, 0)) start('throw', toss.warn); else if (o.about.keeps && seen(o.x, o.y, 0) && d < o.about.keeps[free(o.x, o.y, whom.x, whom.y, 6) === 1 ? 1 : 0]) keepAway(o, dt, whom, d); else if (rush && o.rush <= 0 && d > rush.near && d < rush.far && seen(o.x, o.y, 0) && inside(o.x, o.y) && free(o.x, o.y, whom.x, whom.y, 6) === 1) { start('aim', rush.warn); o.way = Math.atan2(dy, dx); o.again = o.wild ? 1 : 0; } else if (d > 26) {
           let to = [dx / d, dy / d];
           if (d > 150 || free(o.x, o.y, whom.x, whom.y, 7) < 1) { const go = wayFrom(o.x, o.y); if (go) { const l = Math.hypot(go[0] - o.x, go[1] - o.y) || 1; to = [(go[0] - o.x) / l, (go[1] - o.y) / l]; } }
           o.x += to[0] * o.speed * dt; o.y += to[1] * o.speed * dt;
@@ -2805,7 +2886,7 @@ window.sosaChiraq = (() => {
       const cone = help.angle + help.upright * Math.abs(Math.sin(hero.angle));
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const d = Math.hypot(dx, dy);
-        if (d > reach || d < 1 || !seen(o.x, o.y, 0)) continue;
+        if (d > reach || d < 1 || o.act === 'air' || !seen(o.x, o.y, 0)) continue;
         const a = Math.atan2(dy, dx); const off = Math.abs(turn(hero.angle, a));
         // Close ones stand far to the side even when they are nearly in front, so they count by pixels too.
         if (off > cone && !(off < 1.4 && Math.sin(off) * d < help.beside)) continue;
@@ -2899,7 +2980,7 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < 260; i++) { const a = Math.random() * TAU; const r = Math.random() * 26; marks.fillRect(Math.round(b.x + Math.cos(a) * r), Math.round(b.y + Math.sin(a) * r * 0.7), 2, 1); }
       for (const o of opps) {
         const dx = o.x - b.x; const dy = o.y - b.y; const d = Math.hypot(dx, dy) || 1;
-        if (d < reach) hurt(o, damage * (1.15 - d / reach * 0.7), dx / d * 170, dy / d * 170);
+        if (d < reach && o.act !== 'air') hurt(o, damage * (1.15 - d / reach * 0.7), dx / d * 170, dy / d * 170);
       }
     }
     // The bottle breaks: a flash, black ground and flames on every free place around
@@ -3155,7 +3236,7 @@ window.sosaChiraq = (() => {
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const along = Math.abs(dx * c + dy * n); const beside = Math.abs(dy * c - dx * n);
         const big = o.kind === 'boss' ? 8 : 0;
-        if (along > long + 4 + big || beside > 17 + big) continue;
+        if (along > long + 4 + big || beside > 17 + big || o.act === 'air') continue;
         // The car stops on a boss, only the first hit of a ride hurts him.
         if (big) { if (hero.speed > 40) { if (!hero.rammed) hurt(o, 99, 0, 0); hero.rammed = true; sound.bump(); if (!calm) shake = Math.max(shake, 6); } const d = Math.hypot(dx, dy) || 1; hero.speed = 0; hero.x -= dx / d * 90 * dt; hero.y -= dy / d * 90 * dt; continue; }
         if (hero.speed > 40) { hurt(o, 99, c * hero.speed * 1.1 - n * between(-60, 60), n * hero.speed * 1.1 + c * between(-60, 60)); sound.bump(); if (!calm) shake = Math.max(shake, 3); } else { const d = Math.hypot(dx, dy) || 1; o.x += dx / d * 60 * dt; o.y += dy / d * 60 * dt; }
@@ -3291,18 +3372,19 @@ window.sosaChiraq = (() => {
         for (let j = i + 1; j < opps.length; j++) {
           const a = opps[i]; const b = opps[j]; const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.hypot(dx, dy);
           // Nobody moves a boss, the others make way for him.
+          if (a.act === 'air' || b.act === 'air') continue;
           const big = a.kind === 'boss' ? 1 : b.kind === 'boss' ? 2 : 0; const room = big ? 20 : 11;
           if (d < room && d > 0.01) { const k = (room - d) / d * (big ? 1 : 0.5) * Math.min(1, dt * 14); if (big !== 1) { a.x -= dx * k; a.y -= dy * k; } if (big !== 2) { b.x += dx * k; b.y += dy * k; } }
         }
       }
-      for (const o of opps) push(o, o.kind === 'boss' ? 7 : 5);
+      for (const o of opps) if (o.act !== 'air') push(o, o.kind === 'boss' ? 7 : 5);
 
       for (const s of shots) {
         const nx = s.x + s.vx * dt; const ny = s.y + s.vy * dt;
         let t = free(s.x, s.y, nx, ny); let hit = null; const through = !s.boom && s.through;
         const met = [];
         for (const o of opps) {
-          if (o.gone || (through && through.has(o))) continue;
+          if (o.gone || o.act === 'air' || (through && through.has(o))) continue;
           // Distance of the Opp from the way of the bullet
           const lx = nx - s.x; const ly = ny - s.y; const l2 = lx * lx + ly * ly;
           const u = clamp(((o.x - s.x) * lx + (o.y - s.y) * ly) / l2);
@@ -3329,7 +3411,7 @@ window.sosaChiraq = (() => {
       // Whoever stands in a fire burns, and a while longer when he runs out of it
       for (const f of fires) { f.age += dt; if (!f.boss) for (const o of opps) if (Math.hypot(o.x - f.x, (o.y - f.y) * 1.35) < FIRE.reach) o.burns = FIRE.after; }
       fires = fires.filter((f) => f.age < f.seconds);
-      bottles(dt);
+      bottles(dt); bounces(dt);
       for (const o of opps) if (o.burns > 0) { o.burns -= dt; o.tick = (o.tick || 0) - dt; if (o.tick <= 0) { o.tick = FIRE.tick; hurt(o, FIRE.damage * FIRE.tick, 0, 0, { fire: true }); } }
       opps = opps.filter((o) => !o.gone);
 
@@ -3389,8 +3471,12 @@ window.sosaChiraq = (() => {
       pen.globalAlpha = 1;
     }
     function warning(o) {
-      const { swing, rush } = o.about; const x = Math.round(o.x); const y = Math.round(o.y);
+      const { swing, rush, dunk } = o.about; const x = Math.round(o.x); const y = Math.round(o.y);
       if (o.act === 'lift') circle(x, y, swing.reach, clamp(1 - o.left / swing.warn));
+      if (o.act === 'air') {
+        const [u, v] = o.goal; const { reach } = dunk.wave; circle(u, v, dunk.reach, clamp(1 - o.left / dunk.fly));
+        pen.fillStyle = '#ff9d3b'; for (let a = 0; a < TAU; a += 9 / reach) pen.fillRect(Math.round(u + Math.cos(a) * reach), Math.round(v + Math.sin(a) * reach / 1.35), 2, 1);
+      }
       if (o.act === 'aim') {
         const t = clamp(1 - o.left / rush.warn); const c = Math.cos(o.way); const n = Math.sin(o.way); const fixed = o.left <= 0.25;
         for (let k = 22; k < 230; k += 13) {
@@ -3402,10 +3488,11 @@ window.sosaChiraq = (() => {
       }
     }
     function drawBoss(o, now) {
-      const x = Math.round(o.x); const y = Math.round(o.y); const size = BOSS.size;
-      pen.drawImage(shadow, x - 11 * size, y - 6 * size, 22 * size, 12 * size);
+      const size = BOSS.size; const x = Math.round(o.x); const up = o.act === 'air' ? Math.sin(clamp(1 - o.left / o.about.dunk.fly) * Math.PI) * o.about.dunk.high : 0; const part = 1 - up / 200;
+      pen.drawImage(shadow, x - 11 * size * part, Math.round(o.y) - 6 * size * part, 22 * size * part, 12 * size * part);
+      const y = Math.round(o.y - up);
       if (o.wild) { pen.globalAlpha = 0.55 + (calm ? 0 : Math.sin(now * 9) * 0.2); pen.drawImage(glow(40, '#ff3048'), x - 40, y - 52); pen.globalAlpha = 1; }
-      const picture = bossPicture(o.who, o.angle, ['lift', 'swing', 'stun', 'throw'].includes(o.act) ? o.act : Math.floor(o.step) % STEPS);
+      const picture = bossPicture(o.who, o.angle, ['lift', 'swing', 'stun', 'throw'].includes(o.act) ? o.act : o.act === 'crouch' ? 'lift' : o.act === 'air' ? 'throw' : Math.floor(o.step) % STEPS);
       pen.drawImage(o.hurt > 0.08 ? tinted(picture, 'rgb(255 255 255 / 0.4)') : picture, x - FRAME.ox * size, y - FRAME.oy * size);
       if (o.act === 'stun') for (let k = 0; k < 4; k++) { const a = now * 5 + k / 4 * TAU; pen.fillStyle = k % 2 ? '#fff3a8' : '#ffcf3f'; const u = Math.round(x + Math.cos(a) * 15); const v = Math.round(y - 62 + Math.sin(a) * 5); pen.fillRect(u - 2, v, 5, 1); pen.fillRect(u, v - 2, 1, 5); }
     }
@@ -3451,6 +3538,8 @@ window.sosaChiraq = (() => {
       for (const o of opps) if (o.kind === 'boss') warning(o);
       // The fire of a boss hurts, so it has a red edge, and so has the place where his bottle falls.
       for (const f of fires) if (f.boss && near(f.x, f.y)) circle(f.x, f.y, f.reach, 0, clamp((f.seconds - f.age) / 0.6));
+      for (const w of waves) for (const [k, color] of [[0, '#ffffff'], [-3, '#ff9d3b'], [-6, '#d9651a']]) { pen.fillStyle = color; const q = w.r + k; for (let a = 0; a < TAU; a += 2.4 / q) pen.fillRect(Math.round(w.x + Math.cos(a) * q), Math.round(w.y + Math.sin(a) * q / 1.35), 2, 2); }
+      for (const b of balls) circle(b.x, b.y, 11, 0);
       for (const b of tossed) if (b.age > 0) circle(b.to[0], b.to[1], b.about.reach, b.age / b.fly);
       const list = [];
       if (ground1) neon(now, near);
@@ -3501,6 +3590,7 @@ window.sosaChiraq = (() => {
         const k = Math.min(1, f.age * 5) * clamp((f.seconds * last - f.age) / 0.8); if (k > 0) flame(x, y, size * k, now + from);
       }]);
       for (const o of opps) if (o.burns > 0 && near(o.x, o.y)) list.push([o.y + 0.1, () => { flame(o.x - 3, o.y - 6, 0.7, now + o.sway); flame(o.x + 3, o.y - 12, 0.8, now * 1.1 + o.sway + 3); }]);
+      for (const b of balls) if (near(b.x, b.y)) list.push([b.y, () => { const z = Math.abs(Math.sin(b.age * 7)) * 11 + 5; at(shadow, b.x, b.y, 11, 6); at(rolling(Math.floor(b.age * 14) % 6), b.x, b.y - z, 12, 12); }]);
       const flying = tossed.filter((b) => b.age > 0).map((b) => { const t = b.age / b.fly; return { kind: 'molotov', age: b.age, x: mix(b.from[0], b.to[0], t), y: mix(b.from[1], b.to[1], t), z: mix(40, 3, t) + Math.sin(t * Math.PI) * 46 }; });
       for (const b of [...bombs, ...flying]) if (b.kind === 'molotov') list.push([b.y, () => {
         const a = b.age * 14; const x = Math.round(b.x); const y = Math.round(b.y - b.z); const [c, s] = [Math.cos(a), Math.sin(a)];
@@ -4596,7 +4686,7 @@ window.sosaChiraq = (() => {
       carPicture, perkPicture, oppPicture, bossPicture, theBoss, bossComes, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
       drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, get blocked() { return blocked; }, cellOf,
       swap, change, carried, takeButton, openBag, loot: () => loot, putDown, lastOne, ON_GROUND, BAG,
-      bombs: () => bombs, fires: () => fires, shots: () => shots,
+      bombs: () => bombs, balls: () => balls, waves: () => waves, fires: () => fires, shots: () => shots,
       whole() { const s = sheet(WORLD.w, WORLD.h); const ink = s.getContext("2d"); ink.drawImage(street, 0, 0); for (const q of [...PROPS].sort((a, b) => a.y - b.y)) { const m = propPicture(q); ink.drawImage(m, q.x - m.ox, q.y - Math.round(m.oy)); } return s; },
       mapButton: () => mapButton(),
       info: () => ({ map: ground1, outfit, W, H, scale, inset, camera, pictures: pictures.size }),
