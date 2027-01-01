@@ -98,7 +98,7 @@ window.sosaChiraq = (() => {
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
   const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
-  const VERSION = 61;              // shown in the menu, the same number as ?v= in site.js
+  const VERSION = 62;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -255,7 +255,7 @@ window.sosaChiraq = (() => {
     indigo: ramp('0c1830 162c4e 24476f 39628f 6a90b5'),
     jeans: ramp('0e1326 1a2340 2a3860 43568a'),
     white: ramp('8b8aa0 bdbccb e6e5ec ffffff'),
-    ragred: ramp('4a0610 8a0f1e c81e30 ee4a55 ffc0c0'), ragblue: ramp('0a1f5a 143a9a 1f5ad8 4f8cf5 b4d0ff'),
+    ragred: ramp('4a0610 8a0f1e c81e30 ee4a55 ffc0c0'), ragblack: ramp('0a0a10 15151e 23242f 3c3e4c 6a6d7c'), ragblue: ramp('0a1f5a 143a9a 1f5ad8 4f8cf5 b4d0ff'),
     lit1: ramp('ffcf7a fff0bd ffffff ffffff'),
     lens: ramp('0c0a14 1d1826 3d3348 8d7f98'),
     gold: ramp('7a4a10 c98a1c ffcf3f fff3a8'),
@@ -263,8 +263,6 @@ window.sosaChiraq = (() => {
     wood: ramp('351b0c 5e3415 8a5325 b57b3f'),
     navy: ramp('0a1026 131d42 1f2f63 304887 4c69ae'),
     black: ramp('08080e 12121b 1e1f2c 2f3143 484b62'),
-    slate: ramp('28303e 414d5f 617086 8492a6 a9b4c3'),
-    silver: ramp('3a3c48 62656f 8d909b b9bcc6 e4e6ec'),
     gray: ramp('23242e 3b3d4a 585b6b 7c8091 a6aab8'),
     green: ramp('0c1f12 18381f 28582f 3f7f43 6cab62'),
     olive: ramp('1a200c 303b16 4c5c22 6f8436 9db257'),
@@ -711,24 +709,16 @@ window.sosaChiraq = (() => {
   ];
   const POLICE = [C.skin3, C.skin2, C.skin].map((skin) => ({ skin, top: C.navy, pants: C.black, shoes: C.black, police: true }));
 
-  // The King: a white work jacket with a dark collar and flaps, a silver durag, grey washed jeans
-  function kingJacket(parts) {
-    const cloth = (up) => (q, n) => {
-      const z = q[2] + up; const y = q[1]; const beside = Math.abs(y);
-      if (n[0] > 0.25) {
-        if (beside < 0.9 && z > 11.5) return flat(C.gray, z > 18.6 ? 0.1 : 0.3);                   // the shirt under it
-        if (Math.abs(beside - 1.15) < 0.25) return flat(C.tee, -0.35);
-        if (beside > 1.9 && beside < 4.1 && z < 13.4 && z > 9.6) return z > 12.7 ? flat(Math.floor(y * 1.6 + 20) % 3 ? C.black : C.tee, 0) : Math.hypot(beside - 3, z - 11.6) < 0.35 ? flat(C.black) : flat(C.tee, beside < 2.2 || beside > 3.8 || z < 10 ? -0.3 : 0);
-        if (beside > 2 && beside < 3.8 && Math.abs(z - 17) < 0.28) return flat(C.tee, -0.35);
-      }
-      if (n[0] < -0.3 && Math.abs(z - 18.4) < 0.25) return flat(C.tee, -0.3);
-      return flat(C.tee, Math.abs(y) > 3.6 && Math.abs(((z + beside * 0.6) % 3.4) - 1.6) < 0.25 ? -0.3 : -0.06);
-    };
-    parts.push(ball([0, 0, 16.2], [4.3, 6, 6.1], C.tee, cloth(16.2)), ball([0, 0, 11.6], [4.5, 6, 4], C.tee, cloth(11.6)));
-    parts.push(ball([-0.9, 0, 21.2], [3.4, 4.2, 1.5], C.black), ...[-1, 1].map((s) => tube([1.2, s * 3, 21.2], [3.7, s * 1.5, 18.2], 0.95, C.black)));
+  // The King: the third red gang member with a black bandana, a big chain with a crown on it and sunglasses in gold
+  function kingChain() {
+    const links = (q) => flat(C.gold, Math.floor(q[2] * 1.5 + 40) % 2 ? 0.2 : -0.2);
+    return [...[-1, 1].flatMap((s) => [tube([0.6, s * 3.7, 21.2], [3.6, s * 3, 18.4], 0.95, C.gold, links), tube([3.6, s * 3, 18.4], [4.9, s * 0.5, 14.8], 0.95, C.gold, links)]),
+      box([5.3, 0, 12.6], [0.7, 2.1, 1.1], C.gold, (q, n) => (n[0] > 0.5 && Math.abs(q[2] + 0.3) < 0.4 && Math.abs((Math.abs(q[1]) % 1.4) - 0.1) < 0.4 ? flat(C.puffer, 0.25) : flat(C.gold, 0.15))),
+      ...[-1, 0, 1].map((s) => tube([5.3, s * 1.6, 13.4], [5.3, s * 1.8, 15], 0.55, C.gold, () => flat(C.gold, 0.3)))];
   }
+  const kingTop = (parts) => { loose(C.black, zipper)(parts); parts.push(...kingChain()); };
   // The bosses, in the order of BOSSES
-  const KINGS = [{ skin: C.skin2, sleeve: C.tee, vest: kingJacket, long: true, wide: true, rag: C.silver, silk: true, pants: C.slate, shoes: C.black, laces: C.white, weapon: 'bat' }];
+  const KINGS = [{ skin: C.skin3, rags: C.ragblack, tied: 'band', braids: true, top: C.black, vest: kingTop, long: true, wide: true, track: true, pants: C.black, shoes: C.kicks, shades: C.gold, weapon: 'bat' }];
   const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
 
   /*
@@ -904,11 +894,12 @@ window.sosaChiraq = (() => {
     }
     if (look.band) parts.push(ball(at(-0.5, 0, 2.7), [5.5, 5.6, 3.4], C.green, (q) => (Math.abs(q[2]) > 1.25 ? null : Math.abs(q[2]) < 0.45 ? flat(C.puffer, 0.1) : flat(C.green, 0.12))));
     if (look.shades) {
+      const frame = look.shades === true ? C.white : look.shades; const low = look.rags ? 0.35 : 0; const [lens, arm] = look.rags ? [0.88, 0.26] : [0.7, 0.42];
       for (const s of [-1, 1]) {
-        parts.push(ball(at(3.5, s * 1.85, 0.2), [0.9, 1.75, 1.5], C.lens, (q) => (Math.hypot(q[1] / 1.75, (q[2] + (q[2] > 0 ? 0 : 0.1)) / 1.5) > 0.7 ? flat(C.white, 0.3) : flat(C.lens, q[2] > 0.2 ? 0.05 : -0.15))));
-        parts.push(tube(at(3, s * 3.3, 0.6), at(-0.6, s * 4.1, 0.4), 0.42, C.white));
+        parts.push(ball(at(3.5 + low * 0.5, s * 1.85, 0.2 - low), [0.9, 1.75, 1.5], C.lens, (q) => (Math.hypot(q[1] / 1.75, (q[2] + (q[2] > 0 ? 0 : 0.1)) / 1.5) > lens ? flat(frame, look.rags ? 0 : 0.3) : flat(C.lens, q[2] > 0.2 ? 0.05 : -0.15))));
+        parts.push(tube(at(3, s * 3.3, 0.6 - low), at(-0.6, s * 4.1, 0.4 - low * 0.5), arm, frame));
       }
-      parts.push(tube(at(4.1, -0.9, 0.95), at(4.1, 0.9, 0.95), 0.36, C.white));
+      parts.push(tube(at(4.1 + low * 0.5, -0.9, 0.95 - low), at(4.1 + low * 0.5, 0.9, 0.95 - low), 0.36, frame));
     }
     if (look.hood) parts.push(ball(at(-1.1, 0, 0.5), [4.6, 4.9, 5.7], look.hood, (q, n) => (n[0] > 0.62 && q[2] < 3.4 ? null : undefined)), ball([-0.6, 0, 21.2], [4, 4.6, 1.8], look.hood));
     else if (look.wild) {
@@ -916,12 +907,12 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < 11; i++) { const c = chance(i * 5 + look.bare); const a = (i + c) / 11 * TAU; if (Math.cos(a) > 0.75) continue; parts.push(tube(at(Math.cos(a) * 3 - 0.6, Math.sin(a) * 3.2, 3), at(Math.cos(a) * (5.2 + c * 1.6) - 0.6, Math.sin(a) * (5.2 + c * 1.6), 1 + c * 6), 0.9, look.wild, () => flat(look.wild, i % 2 ? 0.12 : -0.15))); }
     } else if (look.bald) { /* only the skin */ } else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair, look.braids ? (q, n) => flat(C.hair, Math.floor(q[1] * 1.1 + 40) % 2 ? 0.3 : -0.2) : undefined));
     if (look.beard) parts.push(ball(at(1.6, 0, -3.2), [2.7, 3, 2.6], look.beard, (q) => (q[2] > 1 ? null : flat(look.beard, noise(q[1] * 2 + 7, q[2] * 2) > 0.5 ? 0.15 : -0.1))));
-    if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : look.silk ? flat(look.rag, q[2] < 0.5 ? -0.3 : Math.abs(((q[1] * 0.9 + q[2] * 0.5 + 20) % 1.9) - 0.9) < 0.35 ? 0.25 : -0.05) : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
+    if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
     if (look.braids) for (const s of [-1, 0, 1]) parts.push(tube(at(-3.4, s * 2.2, 0), at(-4.4, s * 2.8, -5.6), 0.8, C.hair, (q) => flat(C.hair, Math.floor(q[2] * 1.2 + 40) % 2 ? 0.3 : -0.1)));
     if (look.rags) {
       const knot = look.tied === 'mask' ? -1.4 : 0.8;
       if (look.tied === 'cap') parts.push(ball(at(-0.4, 0, 1.6), [4.8, 4.7, 4.1], look.rags, (q) => (q[2] < -0.5 ? null : q[2] < 0.1 ? flat(look.rags, -0.25) : paisley(look.rags, q[1] + 0.4, q[2] - q[0] * 0.55))));
-      else if (look.tied === 'band') parts.push(ball(at(-0.4, 0, 1.9), [5, 4.9, 4.4], look.rags, (q) => (Math.abs(q[2] - 0.2) > 1.35 ? null : wrapped(look.rags, 4.6)(q))));
+      else if (look.tied === 'band') parts.push(ball(at(-0.4, 0, look.shades ? 3.3 : 1.9), [5, 4.9, 4.4], look.rags, (q) => (Math.abs(q[2] - 0.2) > (look.shades ? 1.2 : 1.35) ? null : wrapped(look.rags, 4.6)(q))));
       else parts.push(ball(at(0.7, 0, -1.7), [4.9, 4.5, 4.3], look.rags, (q) => (q[2] > 1.5 || (q[0] < 0 && q[2] < -0.4) ? null : q[2] > 1 ? flat(look.rags, 0.05) : paisley(look.rags, q[1] + 0.3, q[2]))));
       if (!look.hood) parts.push(ball(at(-4.9, 0, knot), [1, 1.2, 1], look.rags), ...[-1, 1].map((s) => tube(at(-5, s * 0.5, knot), at(-6.2, s * 2, knot - 3.2), 0.8, look.rags, (q) => (Math.abs(q[2]) < 0.5 ? flat(C.white, 0.1) : undefined))));
     }
