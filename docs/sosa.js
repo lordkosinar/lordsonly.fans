@@ -97,8 +97,8 @@ window.sosaChiraq = (() => {
   const FIRE = { reach: 42, seconds: 6, damage: 3, tick: 0.4, after: 1.6 };
   const POTION = 40;               // health in one potion, the full health is 100
   const HITS = { snitch: 10, fein: 6, gang: 18, police: 15, swat: 20 };       // before 31 December 2026: 7, 4, 14, 11, 15 and the bat of a gang 18. gang: with knuckles, their bat is in GANG
-  const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, second: 10 };
-  const VERSION = 60;              // shown in the menu, the same number as ?v= in site.js
+  const POINTS = { snitch: 100, fein: 125, gang: 200, police: 250, swat: 500, boss: 5000, second: 10 };
+  const VERSION = 61;              // shown in the menu, the same number as ?v= in site.js
   const PLAYER_SPEED = 84;         // pixels in a second
   /*
     A shot turns to an Opp who is almost in front of you. angle: radians to each side, beside: pixels to each side.
@@ -148,9 +148,25 @@ window.sosaChiraq = (() => {
   // A heavier wave comes regularly, nothing puts it off. every: seconds between two waves, the first one has count(1) of them, all with batons.
   // warning: so many seconds before it their truck is heard. apart: seconds between two of them, they leave the truck one after another
   const SWAT = { every: 150, warning: 5, apart: 0.3, count: (wave) => 2 + wave, life: 13, speed: 50 };
+  /*
+    One boss comes to a map in a round, never before level `from`. Every `roll` seconds the chance is drawn in percent: base, and more for every level
+    above `from` and for every minute since the player has it. While he lives only the feins come, calm: seconds of quiet after him.
+    takes: no hit takes more than this part of his life, also a nuke, a whole ride in the Audi or Fully Geeked Out. wild: under this part of his life he is angry.
+    Reward: a choice of one skill, points, mags around him and the chance of a duffle bag like from SWAT (BAG).
+  */
+  const BOSS = { from: 11, roll: 30, base: 4, level: 1, minute: 1, most: 40, calm: 5, takes: 0.2, wild: 0.5, size: 2, mags: 5, magLife: 30 };
+  // By the id of the map. warn: seconds in which he shows what comes, reach: pixels to the sides, up and down it is less. rush: runs straight on, against a wall he is stunned
+  const BOSSES = {
+    oblock: {
+      name: 'THE KING', life: 200, speed: 46, fast: 56, color: '#ffcf3f',
+      swing: { damage: 25, reach: 50, warn: 0.6, wait: 0.9 },
+      rush: { damage: 40, speed: 215, warn: 1, again: 0.5, every: [5, 3.5], near: 60, far: 260, past: 90, wide: 20, stun: 2 },
+    },
+  };
+  const bossChance = (level, minutes) => (level < BOSS.from ? 0 : Math.min(BOSS.most, BOSS.base + (level - BOSS.from) * BOSS.level + minutes * BOSS.minute));
   const TOUGHER = { every: 10, more: 0.1 };                                       // every so many levels of the player the new Opps have so much more life
   // Every Opp gives points of experience, a full level lets the player choose one of two perks.
-  const EXP = { snitch: 1, fein: 1, gang: 2, police: 2, swat: 4 };
+  const EXP = { snitch: 1, fein: 1, gang: 2, police: 2, swat: 4, boss: 20 };
   const nextLevel = (level) => 8 + level * 4;
   // share: how often a perk is offered compared with the others, from: the first level that offers it
   const PERKS = {
@@ -247,6 +263,8 @@ window.sosaChiraq = (() => {
     wood: ramp('351b0c 5e3415 8a5325 b57b3f'),
     navy: ramp('0a1026 131d42 1f2f63 304887 4c69ae'),
     black: ramp('08080e 12121b 1e1f2c 2f3143 484b62'),
+    slate: ramp('28303e 414d5f 617086 8492a6 a9b4c3'),
+    silver: ramp('3a3c48 62656f 8d909b b9bcc6 e4e6ec'),
     gray: ramp('23242e 3b3d4a 585b6b 7c8091 a6aab8'),
     green: ramp('0c1f12 18381f 28582f 3f7f43 6cab62'),
     olive: ramp('1a200c 303b16 4c5c22 6f8436 9db257'),
@@ -693,6 +711,24 @@ window.sosaChiraq = (() => {
   ];
   const POLICE = [C.skin3, C.skin2, C.skin].map((skin) => ({ skin, top: C.navy, pants: C.black, shoes: C.black, police: true }));
 
+  // The King: a white work jacket with a dark collar and flaps, a silver durag, grey washed jeans
+  function kingJacket(parts) {
+    const cloth = (up) => (q, n) => {
+      const z = q[2] + up; const y = q[1]; const beside = Math.abs(y);
+      if (n[0] > 0.25) {
+        if (beside < 0.9 && z > 11.5) return flat(C.gray, z > 18.6 ? 0.1 : 0.3);                   // the shirt under it
+        if (Math.abs(beside - 1.15) < 0.25) return flat(C.tee, -0.35);
+        if (beside > 1.9 && beside < 4.1 && z < 13.4 && z > 9.6) return z > 12.7 ? flat(Math.floor(y * 1.6 + 20) % 3 ? C.black : C.tee, 0) : Math.hypot(beside - 3, z - 11.6) < 0.35 ? flat(C.black) : flat(C.tee, beside < 2.2 || beside > 3.8 || z < 10 ? -0.3 : 0);
+        if (beside > 2 && beside < 3.8 && Math.abs(z - 17) < 0.28) return flat(C.tee, -0.35);
+      }
+      if (n[0] < -0.3 && Math.abs(z - 18.4) < 0.25) return flat(C.tee, -0.3);
+      return flat(C.tee, Math.abs(y) > 3.6 && Math.abs(((z + beside * 0.6) % 3.4) - 1.6) < 0.25 ? -0.3 : -0.06);
+    };
+    parts.push(ball([0, 0, 16.2], [4.3, 6, 6.1], C.tee, cloth(16.2)), ball([0, 0, 11.6], [4.5, 6, 4], C.tee, cloth(11.6)));
+    parts.push(ball([-0.9, 0, 21.2], [3.4, 4.2, 1.5], C.black), ...[-1, 1].map((s) => tube([1.2, s * 3, 21.2], [3.7, s * 1.5, 18.2], 0.95, C.black)));
+  }
+  // The bosses, in the order of BOSSES
+  const KINGS = [{ skin: C.skin2, sleeve: C.tee, vest: kingJacket, long: true, wide: true, rag: C.silver, silk: true, pants: C.slate, shoes: C.black, laces: C.white, weapon: 'bat' }];
   const SQUAD = [C.skin2, C.skin3].map((skin) => ({ skin, top: C.black, pants: C.black, shoes: C.black, sleeve: C.navy, vest: swatVest, long: true, swat: true }));
 
   /*
@@ -880,7 +916,7 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < 11; i++) { const c = chance(i * 5 + look.bare); const a = (i + c) / 11 * TAU; if (Math.cos(a) > 0.75) continue; parts.push(tube(at(Math.cos(a) * 3 - 0.6, Math.sin(a) * 3.2, 3), at(Math.cos(a) * (5.2 + c * 1.6) - 0.6, Math.sin(a) * (5.2 + c * 1.6), 1 + c * 6), 0.9, look.wild, () => flat(look.wild, i % 2 ? 0.12 : -0.15))); }
     } else if (look.bald) { /* only the skin */ } else if (!look.dreads && !look.police && !look.swat) parts.push(ball(at(-0.6, 0, 1.2), [3.9, 4, 3.9], C.hair, look.braids ? (q, n) => flat(C.hair, Math.floor(q[1] * 1.1 + 40) % 2 ? 0.3 : -0.2) : undefined));
     if (look.beard) parts.push(ball(at(1.6, 0, -3.2), [2.7, 3, 2.6], look.beard, (q) => (q[2] > 1 ? null : flat(look.beard, noise(q[1] * 2 + 7, q[2] * 2) > 0.5 ? 0.15 : -0.1))));
-    if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
+    if (look.rag) parts.push(ball(at(-0.4, 0, 1.5), [4.5, 4.3, 3.7], look.rag, (q) => (q[2] < -0.3 && q[0] > 0 ? null : look.silk ? flat(look.rag, q[2] < 0.5 ? -0.3 : Math.abs(((q[1] * 0.9 + q[2] * 0.5 + 20) % 1.9) - 0.9) < 0.35 ? 0.25 : -0.05) : undefined)), tube(at(-4, 0, 0.6), at(-5.4, 0.6, -3.4), 0.8, look.rag));
     if (look.braids) for (const s of [-1, 0, 1]) parts.push(tube(at(-3.4, s * 2.2, 0), at(-4.4, s * 2.8, -5.6), 0.8, C.hair, (q) => flat(C.hair, Math.floor(q[2] * 1.2 + 40) % 2 ? 0.3 : -0.1)));
     if (look.rags) {
       const knot = look.tied === 'mask' ? -1.4 : 0.8;
@@ -981,7 +1017,7 @@ window.sosaChiraq = (() => {
     const a = side(angle, 16);
     return once(`hero${outfit}/${a}/${foot}/${hold}`, () => render(person(OUTFITS[outfit], { walk: foot < 0 ? null : foot / STEPS, hold, stride: 6.7 }), { ...FRAME, yaw: a / 16 * TAU }));
   }
-  const LOOKS = { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS, gang: CREW };
+  const LOOKS = { police: POLICE, swat: SQUAD, snitch: SNITCHES, fein: FEINS, gang: CREW, boss: KINGS };
   const looks = (kind, who) => LOOKS[kind][who];
   function oppPicture(kind, who, angle, foot, punch, armed = false) {
     const a = side(angle, 8);
@@ -992,9 +1028,17 @@ window.sosaChiraq = (() => {
       return render(person(looks(kind, who), { walk: punch ? null : foot / STEPS, punch: punch ? (punch === 1 ? 0.15 : 1) : 0, slack: punch ? 0 : slack, tool: looks(kind, who).weapon || (armed ? (kind === 'snitch' ? 'bat' : 'baton') : null) }), { ...FRAME, yaw: a / 8 * TAU, lean });
     });
   }
-  function fallenPicture(key, look, angle, far) {
+  // pose: a step of his walk, or lift, swing, stun
+  const grown = (frame) => Object.fromEntries(Object.entries(frame).map(([key, v]) => [key, v * BOSS.size]));
+  function bossPicture(who, angle, pose) {
     const a = side(angle, 8);
-    return once(`${key}/down${a}/${far}`, () => render(person(look), { ...LYING, yaw: a / 8 * TAU, fall: far ? 1.5 : 0.75, lift: far ? 3 : 0 }));
+    return once(`boss${who}/${a}/${pose}`, () => render(person(KINGS[who], {
+      walk: typeof pose === 'number' ? pose / STEPS : null, punch: { lift: 0.15, swing: 1 }[pose] || 0, slack: pose === 'stun' ? 1 : 0, tool: pose === 'stun' ? null : KINGS[who].weapon, stride: 5.4,
+    }), { ...grown(FRAME), scale: BOSS.size, yaw: a / 8 * TAU }));
+  }
+  function fallenPicture(key, look, angle, far, size = 1) {
+    const a = side(angle, 8);
+    return once(`${key}/down${a}/${far}`, () => render(person(look), { ...(size > 1 ? { ...grown(LYING), scale: size } : LYING), yaw: a / 8 * TAU, fall: far ? 1.5 : 0.75, lift: far ? 3 : 0 }));
   }
 
   /* ---------- Things on the street ---------- */
@@ -2149,7 +2193,7 @@ window.sosaChiraq = (() => {
 
   const TOUCH = () => !matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-  return function start({ audio, base = '', calm = false, letters = [], allFits = false, ladder = null, onReady, onEnd }) {
+  return function start({ audio, base = '', calm = false, letters = [], allFits = false, ladder = null, trial = 0, onReady, onEnd }) {
     // What can be typed in the command menu, by the number that a text makes
     const COMMANDS = { 2488318: () => { everything = true; try { localStorage.setItem('sosa-all', 1); } catch { /* private window */ } sync().catch(() => {}); return 'EVERYTHING UNLOCKED'; } };
     const numberOf = (text) => [...text].reduce((all, sign) => (all * 131 + sign.charCodeAt(0)) % 9999991, 7);
@@ -2225,6 +2269,7 @@ window.sosaChiraq = (() => {
     const another = () => { const all = OUTFITS.map((_, i) => i).filter((i) => i !== outfit && unlocked(i)).sort(() => Math.random() - 0.5); return Array.from({ length: power().gang || 1 }, (_, i) => all[i % all.length]); };
     let level; let exp; let loot = null; let offers = []; let chosenPerk = 0; let perkCards = [];
     let slow; let flash; let note; let trail;      // seconds of the lean, white light of the nuke, what to tell, steps behind a fast hero
+    let prize = '';                // the name of the boss whose skill is being chosen
     let last = null;               // result of the last finished round
     let best = null;               // the best round since the game was opened
     let record = 0;
@@ -2232,14 +2277,18 @@ window.sosaChiraq = (() => {
 
     function reset() {
       const [startX, startY] = GROUNDS[ground1].start;
-      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0 };
+      hero = { x: startX, y: startY, angle: Math.PI / 2, health: 100, full: 100, skills: {}, bling: 0, weapon: 'glock', ammo: Infinity, before: null, wait: 0, step: 0, moving: false, hurt: 0, kick: 0, look: 0, target: null, hand: 1, armor: 0, leans: 0, belly: 0, xanny: 0, shocks: 0, fast: 0, rush: 1, pills: 0, pocket: null, safe: 0, almost: false, geek: false, ammoLeft: 0, boom: 0, vampire: 0, feds: 0, mini: 0, car: 0, speed: 0, leap: 0, thrown: null, rammed: false };
       friends = []; level = 1; exp = 0; opened = null;
       slow = 0; flash = 0; note = null; trail = [];
       opps = []; shots = []; bombs = []; fires = []; drops = []; bodies = []; bits = []; floats = []; casings = [];
       time = 0; shake = 0; siren = 0;
-      score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0 };
+      score = { points: 0, opps: 0, snitches: 0, feins: 0, gang: 0, police: 0, bosses: 0 };
       combo = { count: 0, left: 0 };
       clock = { snitch: 0.6, fein: FEIN.first, runners: between(...RUNNERS.from), rage: between(...RAGE.from), police: 20, quiet: 0, ways: 0, second: 1, throwable: 20, gift: 9, drugs: 4, swat: SWAT.every, warned: false, team: null };
+      clock.boss = { id: BOSSES[MAPS[ground1].id] ? 'waits' : 'none', since: 0, roll: 0, calm: 0, prize: 0, banner: 0 };      // id: none, waits, called, here or done
+      prize = '';
+      // Only for trying a boss out: he comes after so many seconds and the player has something to shoot with.
+      if (trial) { hero.weapon = 'uzi'; hero.ammo = full('uzi') * 2; }
       wave = 0; guests = another();
       camera = { x: hero.x - W / 2, y: hero.y - H / 2 };
       if (ground.width !== WORLD.w || ground.height !== WORLD.h) { ground.width = WORLD.w; ground.height = WORLD.h; }
@@ -2377,6 +2426,101 @@ window.sosaChiraq = (() => {
       });
     }
 
+    const theBoss = () => opps.find((o) => o.kind === 'boss' && !o.gone);
+    function bossTime(dt) {
+      const b = clock.boss;
+      if (b.id === 'here') return true;
+      if (b.calm > 0) { b.calm -= dt; return true; }
+      if (b.id === 'waits') {
+        if (trial) { if (time >= trial) b.id = 'called'; } else if (level >= BOSS.from) {
+          if (!b.since) b.since = time;
+          if ((b.roll -= dt) <= 0) { b.roll += BOSS.roll; if (Math.random() * 100 < bossChance(level, (time - b.since) / 60)) b.id = 'called'; }
+        }
+      }
+      if (b.id !== 'called') return false;
+      // A SWAT team that is heard already comes first and has to fall.
+      if (clock.warned || clock.team || opps.some((o) => o.kind === 'swat')) return false;
+      bossComes();
+      return true;
+    }
+    function bossComes() {
+      const at = gate(); const id = MAPS[ground1].id; const about = BOSSES[id];
+      clock.boss.id = 'here'; clock.boss.banner = 2.6;
+      opps.push({ kind: 'boss', who: Object.keys(BOSSES).indexOf(id), about, x: at[0], y: at[1], speed: about.speed, armed: true, life: about.life, full: about.life, angle: Math.atan2(hero.y - at[1], hero.x - at[0]), step: 0, punch: 0, wait: 0.5, hurt: 0, vx: 0, vy: 0, sway: 0, far: 0, act: '', left: 0, rush: 2.5, again: 0, wild: false });
+      note = { text: `${about.name} is here. Only the Feins still come.`, until: time + 4 };
+      if (!calm) shake = Math.max(shake, 7);
+      sound.king();
+    }
+    function bossFalls(o) {
+      const b = clock.boss; b.id = 'done'; b.calm = BOSS.calm; b.prize = 1.4;
+      score.points += POINTS.boss;
+      float(`+${POINTS.boss}`, o.x - wide(`+${POINTS.boss}`, 2) / 2, o.y - 70, '#ffcf3f', 2);
+      const turn1 = Math.random() * TAU;
+      for (let i = 0; i < BOSS.mags; i++) {
+        // On a free place around him, where the player can walk
+        let x = o.x; let y = o.y;
+        for (let k = 0; k < 12; k++) {
+          const a = turn1 + i / BOSS.mags * TAU + k * 0.5; const r = 30 - k * 1.5; const u = o.x + Math.cos(a) * r; const v = o.y + Math.sin(a) * r * 0.8;
+          if (u > 14 && u < WORLD.w - 14 && v > TOP + 10 && v < FLOOR - 10 && !blocked[cellOf(u, v)] && way[cellOf(u, v)] < 1e8) { x = u; y = v; break; }
+        }
+        putDown('mag', { x, y }, BOSS.magLife);
+      }
+      if (Math.random() < BAG.chance) { putDown('bag', o, BAG.life); float(EXTRAS.bag.name, o.x - wide(EXTRAS.bag.name) / 2, o.y - 50, BAG.unique.color); }
+      burst(o.x, o.y, 30, 60, ['#ffcf3f', '#fff3a8', '#ffffff', '#cf2c3f'], 150);
+      if (!calm) shake = 12;
+      sound.blast();
+    }
+    // Everybody on the side of the player whom he hits. test: whether he is in the way
+    function smash(o, damage, test, power1) {
+      for (const who of [hero, ...friends]) {
+        if (!test(who)) continue;
+        if (who === hero && hero.car <= 0 && hero.leap <= 0 && hero.safe <= 0) { const dx = who.x - o.x; const dy = who.y - o.y; const d = Math.hypot(dx, dy) || 1; hero.thrown = [dx / d * power1, dy / d * power1]; if (!calm) shake = Math.max(shake, 8); }
+        struck(o, who, damage * rage(time, clock.rage));
+      }
+    }
+    // What a boss does. act: '' walks, lift and swing: the bat, aim and rush: runs at the player, stun, rest
+    function reign(o, dt, whom) {
+      const { swing, rush, name } = o.about; const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1;
+      const start = (act, left) => { o.act = act; o.left = left; };
+      const inReach = (who, part = 1) => Math.hypot(who.x - o.x, (who.y - o.y) * 1.35) < swing.reach * part;
+      if (!o.wild && o.life < o.full * BOSS.wild) {
+        o.wild = true; o.speed = o.about.fast; o.rush = Math.min(o.rush, 0.5);
+        float(`${name} IS MAD`, o.x - wide(`${name} IS MAD`, 2) / 2, o.y - 78, '#ff4a55', 2); if (!calm) shake = Math.max(shake, 6); sound.king();
+      }
+      o.left -= dt; o.rush -= dt;
+      const inside = (x, y) => x > 12 && x < WORLD.w - 12 && y > TOP + 6 && y < FLOOR - 4;
+      if (o.act === 'lift') {
+        if (o.left <= 0) { start('swing', 0.3); sound.bump(); smash(o, swing.damage, (who) => inReach(who), 260); }
+      } else if (o.act === 'aim') {
+        if (o.left > 0.25) o.way = Math.atan2(dy, dx);              // then the way is fixed and there is time to step aside
+        o.angle = o.way; o.step = (o.step + dt * 14) % STEPS;
+        if (Math.random() < dt * 20) bits.push({ x: o.x - Math.cos(o.way) * 8, y: o.y, z: 2, vx: -Math.cos(o.way) * 40, vy: -Math.sin(o.way) * 30, vz: 30, age: 0, life: 0.4, color: '#8b8892' });
+        if (o.left <= 0) { start('rush', (d + rush.past) / rush.speed); o.met = new Set(); sound.motor(1); }
+      } else if (o.act === 'rush') {
+        const x = o.x + Math.cos(o.way) * rush.speed * dt; const y = o.y + Math.sin(o.way) * rush.speed * dt;
+        o.step = (o.step + dt * 24) % STEPS;
+        if (free(o.x, o.y, x, y, 6) < 1 || !inside(x, y)) {
+          start('stun', rush.stun); o.again = 0; if (!calm) shake = Math.max(shake, 9); sound.bump();
+          burst(o.x + Math.cos(o.way) * 12, o.y + Math.sin(o.way) * 12, 14, 24, ['#8b8892', '#c2c6d2', '#ffffff'], 110);
+        } else {
+          o.x = x; o.y = y;
+          smash(o, rush.damage, (who) => { if (o.met.has(who) || Math.hypot(who.x - o.x, who.y - o.y) > rush.wide) return false; o.met.add(who); return true; }, 330);
+          if (o.left <= 0) { if (o.again > 0) { o.again--; start('aim', rush.again); } else start('rest', 0.6); }
+        }
+      } else if (o.act && o.left <= 0) {
+        if (o.act === 'swing') o.wait = swing.wait; else o.rush = rush.every[o.wild ? 1 : 0];
+        o.act = '';
+      } else if (!o.act && state === 'playing') {
+        if (o.wait <= 0 && inReach(whom, 0.8)) { start('lift', swing.warn); o.angle = Math.atan2(dy, dx); } else if (o.rush <= 0 && d > rush.near && d < rush.far && seen(o.x, o.y, 0) && inside(o.x, o.y) && free(o.x, o.y, whom.x, whom.y, 6) === 1) { start('aim', rush.warn); o.way = Math.atan2(dy, dx); o.again = o.wild ? 1 : 0; } else if (d > 26) {
+          let to = [dx / d, dy / d];
+          if (d > 150 || free(o.x, o.y, whom.x, whom.y, 7) < 1) { const go = wayFrom(o.x, o.y); if (go) { const l = Math.hypot(go[0] - o.x, go[1] - o.y) || 1; to = [(go[0] - o.x) / l, (go[1] - o.y) / l]; } }
+          o.x += to[0] * o.speed * dt; o.y += to[1] * o.speed * dt;
+          o.angle += turn(o.angle, Math.atan2(to[1], to[0])) * Math.min(1, dt * 7);
+          o.step = (o.step + dt * o.speed * 0.1) % STEPS;
+        }
+      }
+    }
+
     function spawn(dt) {
       const crowd = MAPS[ground1].crowd || 1; const full = most(time) * crowd;
       // A fein who does not fit in waits for the next free place, before the snitches.
@@ -2385,6 +2529,8 @@ window.sosaChiraq = (() => {
       const rest = resting(time);
       if (clock.rest && !rest) clock.snitch = Math.min(clock.snitch, 0.3);         // the next wave starts right away
       clock.rest = rest;
+      // While a boss is here, and a while after him, nobody else comes and their clocks stand still.
+      if (!bossTime(dt)) {
       if (opps.length < Math.floor(least(time) * crowd)) clock.snitch = Math.min(clock.snitch, graph(LEAST.wait, time));
       clock.snitch -= dt;
       if (clock.snitch <= 0) {
@@ -2418,6 +2564,7 @@ window.sosaChiraq = (() => {
         for (let i = 0; i < Math.min(room, squad(time)); i++) enter('police');
         if (room > 0) { siren = 2.6; float('5-0!', hero.x - 8, hero.y - 44, '#8fc4ff', 2); sound.siren(); }
         clock.police = policeWait(time) * between(0.85, 1.2);
+      }
       }
       // Sometimes something lies on the street
       clock.throwable -= dt;
@@ -2627,18 +2774,24 @@ window.sosaChiraq = (() => {
         hero.health = Math.min(hero.full, hero.health + Math.min(damage, opp.life) * PERKS.vampire.heals);
         bits.push({ x: hero.x + between(-7, 7), y: hero.y, z: between(6, 26), vx: 0, vy: 0, vz: 34, age: 0, life: 0.5, color: '#ff4a55' });
       }
+      if (opp.kind === 'boss') damage = Math.min(damage, opp.full * BOSS.takes);
       opp.life -= damage; opp.hurt = burnt ? 0.05 : 0.12;
-      const heavy = opp.kind === 'swat' ? 0.45 : 1;
+      const heavy = opp.kind === 'swat' ? 0.45 : opp.kind === 'boss' ? 0.05 : 1;
       opp.vx += vx * heavy; opp.vy += vy * heavy;
       burst(opp.x, opp.y, 16, burnt ? 2 : 4, burnt ? ['#ffb13b', '#d9511a', '#3b3d4a'] : ['#cf2c3f', '#8a1424', '#f7696c'], 45);
       if (opp.life > 0 || opp.gone) return;
       opp.gone = true;
-      score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang' }[opp.kind] || 'police']++;
+      score.opps++; score[{ snitch: 'snitches', fein: 'feins', gang: 'gang', boss: 'bosses' }[opp.kind] || 'police']++;
       // Only the last hit of the player himself gives experience, a kill of Glo Gang gives none.
       if (by === 'hero') exp += EXP[opp.kind] * (hero.bling > 0 ? EXTRAS.bling.more : 1) * (power().exp || 1);
       combo.count++; combo.left = 2.2;
       const multi = Math.min(5, 1 + Math.floor(combo.count / 5));
       const points = POINTS[opp.kind] * multi;
+      if (opp.kind === 'boss') {
+        bodies.push({ x: opp.x, y: opp.y, angle: Math.atan2(-vy, -vx), key: `boss${opp.who}`, look: looks('boss', opp.who), size: BOSS.size, age: 0, vx: vx * 0.2, vy: vy * 0.2 });
+        bossFalls(opp); sound.down();
+        return;
+      }
       score.points += points;
       float(`+${points}`, opp.x - 8, opp.y - 36, multi > 1 ? '#ffcf3f' : '#ffffff');
       if (combo.count % 5 === 0 && multi <= 5 && combo.count <= 20) float(`X${multi}`, hero.x - 6, hero.y - 46, '#39ff7a', 2);
@@ -2706,16 +2859,16 @@ window.sosaChiraq = (() => {
       sound.level();
     }
     const blow = (opp) => (opp.kind === 'gang' && opp.armed ? GANG.bat : HITS[opp.kind] * (opp.armed ? ARMED : 1)) * rage(time, clock.rage);
-    function struck(opp, whom) {
+    function struck(opp, whom, hit = blow(opp)) {
       if (whom !== hero) {
-        whom.health -= blow(opp); whom.hurt = 0.3;
+        whom.health -= hit; whom.hurt = 0.3;
         sound.punch(); burst(whom.x, whom.y, 18, 5, ['#ffffff', '#f7696c'], 45);
         if (whom.health <= 0 && friends.includes(whom)) { bodies.push({ x: whom.x, y: whom.y, angle: whom.angle, key: `hero${whom.fit}`, look: OUTFITS[whom.fit], age: 0, vx: 0, vy: 0 }); friends = friends.filter((f) => f !== whom); }
         return;
       }
       if (hero.car > 0 || hero.leap > 0) return;
       if (hero.safe > 0) { burst(hero.x, hero.y, 18, 4, ['#6cab62', '#c2c6d2'], 40); return; }
-      let damage = blow(opp) * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
+      let damage = hit * Math.max(0, 1 - stacked('darker')) * (hero.belly > 0 ? BELLY.takes : 1);
       const held1 = Math.min(hero.armor, damage);
       hero.armor -= held1; damage -= held1;
       if (held1 > 0) burst(hero.x, hero.y, 16, 4, ['#67b6ea', '#ffffff'], 45);
@@ -2848,9 +3001,11 @@ window.sosaChiraq = (() => {
       if (kind === 'almost') hero.almost = true;
       float(LOOT[kind].name, hero.x - wide(LOOT[kind].name) / 2, hero.y - 46, LOOT[kind].color);
     }
-    function levelUp() {
-      exp -= nextLevel(level); level++; loot = null;
-      const skills = level % SKILL_EVERY === 0;
+    // forBoss: his name, then it is one more skill without a level
+    function levelUp(forBoss = '') {
+      prize = forBoss; loot = null;
+      if (!prize) { exp -= nextLevel(level); level++; }
+      const skills = Boolean(prize) || level % SKILL_EVERY === 0;
       const pool = skills ? Object.fromEntries(Object.keys(SKILLS).filter(offered).map((kind) => [kind, 1])) : Object.fromEntries(Object.entries(PERKS).filter(([, p]) => level >= (p.from || 0)).map(([kind, p]) => [kind, p.share]));
       if (!skills) {
         useless(pool);
@@ -2892,7 +3047,7 @@ window.sosaChiraq = (() => {
       if (kind === 'feds') hero.feds = perk.seconds;
       if (kind === 'minigun') { hero.mini = perk.seconds; hero.wait = 0.2; }
       if (kind === 'aezakmi') clock.quiet = perk.seconds;
-      if (kind === 'audi') { hero.car = audiSeconds(); hero.speed = 0; }
+      if (kind === 'audi') { hero.car = audiSeconds(); hero.speed = 0; hero.rammed = false; }
       if (kind === 'glo') {
         friends = guests.map((fit, i) => ({ x: hero.x + (i ? -12 : 12), y: hero.y + 4, angle: hero.angle, fit, gun: any(Object.keys(perk.guns)), health: perk.health, left: perk.seconds, wait: 0.3, step: 0, moving: false, hurt: 0, kick: 0, look: 0, hand: 1 }));
         for (const f of friends) { push(f, 6); burst(f.x, f.y, 14, 16, ['#ffffff', '#c2c6d2', OUTFITS[f.fit].color]); }
@@ -2918,7 +3073,10 @@ window.sosaChiraq = (() => {
       const long = 42 * Math.hypot(c, n * SQUASH);
       for (const o of opps) {
         const dx = o.x - hero.x; const dy = o.y - hero.y; const along = Math.abs(dx * c + dy * n); const beside = Math.abs(dy * c - dx * n);
-        if (along > long + 4 || beside > 17) continue;
+        const big = o.kind === 'boss' ? 8 : 0;
+        if (along > long + 4 + big || beside > 17 + big) continue;
+        // The car stops on a boss, only the first hit of a ride hurts him.
+        if (big) { if (hero.speed > 40) { if (!hero.rammed) hurt(o, 99, 0, 0); hero.rammed = true; sound.bump(); if (!calm) shake = Math.max(shake, 6); } const d = Math.hypot(dx, dy) || 1; hero.speed = 0; hero.x -= dx / d * 90 * dt; hero.y -= dy / d * 90 * dt; continue; }
         if (hero.speed > 40) { hurt(o, 99, c * hero.speed * 1.1 - n * between(-60, 60), n * hero.speed * 1.1 + c * between(-60, 60)); sound.bump(); if (!calm) shake = Math.max(shake, 3); } else { const d = Math.hypot(dx, dy) || 1; o.x += dx / d * 60 * dt; o.y += dy / d * 60 * dt; }
       }
       opps = opps.filter((o) => !o.gone);
@@ -2980,6 +3138,10 @@ window.sosaChiraq = (() => {
           // Backwards when he shoots behind himself
           hero.step = (hero.step + dt * v * Math.min(1, l) * PACE * (hero.look > 0 && x * Math.cos(hero.shot) + y * Math.sin(hero.shot) < 0 ? -1 : 1) + STEPS) % STEPS;
         }
+        if (hero.thrown) {
+          hero.x += hero.thrown[0] * dt; hero.y += hero.thrown[1] * dt;
+          const less = 1 - Math.min(1, dt * 7); hero.thrown = Math.hypot(...hero.thrown) < 12 ? null : hero.thrown.map((v) => v * less);
+        }
         hero.x = clamp(hero.x, 9, WORLD.w - 9); hero.y = clamp(hero.y, TOP + 6, FLOOR - 4);
         push(hero, 6);
         hero.wait -= dt; hero.hurt -= dt; hero.kick -= dt; hero.look -= dt; hero.fast -= dt; hero.safe -= dt; hero.bling -= dt; hero.belly -= dt; hero.xanny -= dt; slow -= dt;
@@ -3018,7 +3180,7 @@ window.sosaChiraq = (() => {
         const dx = whom.x - o.x; const dy = whom.y - o.y; const d = Math.hypot(dx, dy) || 1; const calmed = whom === hero && hero.car > 0;
         o.hurt -= dt; o.wait -= dt; o.sway += dt * 2.6;
         o.x += o.vx * dt; o.y += o.vy * dt; o.vx *= 1 - Math.min(1, dt * 8); o.vy *= 1 - Math.min(1, dt * 8);
-        if (o.punch > 0) {
+        if (o.kind === 'boss') reign(o, dt, whom); else if (o.punch > 0) {
           // First the arm goes back, then the fist lands
           const was = o.punch;
           o.punch += dt;
@@ -3047,10 +3209,12 @@ window.sosaChiraq = (() => {
       for (let i = 0; i < opps.length; i++) {
         for (let j = i + 1; j < opps.length; j++) {
           const a = opps[i]; const b = opps[j]; const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.hypot(dx, dy);
-          if (d < 11 && d > 0.01) { const k = (11 - d) / d * 0.5 * Math.min(1, dt * 14); a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
+          // Nobody moves a boss, the others make way for him.
+          const big = a.kind === 'boss' ? 1 : b.kind === 'boss' ? 2 : 0; const room = big ? 20 : 11;
+          if (d < room && d > 0.01) { const k = (room - d) / d * (big ? 1 : 0.5) * Math.min(1, dt * 14); if (big !== 1) { a.x -= dx * k; a.y -= dy * k; } if (big !== 2) { b.x += dx * k; b.y += dy * k; } }
         }
       }
-      for (const o of opps) push(o, 5);
+      for (const o of opps) push(o, o.kind === 'boss' ? 7 : 5);
 
       for (const s of shots) {
         const nx = s.x + s.vx * dt; const ny = s.y + s.vy * dt;
@@ -3061,7 +3225,7 @@ window.sosaChiraq = (() => {
           // Distance of the Opp from the way of the bullet
           const lx = nx - s.x; const ly = ny - s.y; const l2 = lx * lx + ly * ly;
           const u = clamp(((o.x - s.x) * lx + (o.y - s.y) * ly) / l2);
-          if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < 8) { if (through) met.push([u, o]); else { t = u; hit = o; } }
+          if (u < t && Math.hypot(s.x + lx * u - o.x, s.y + ly * u - o.y) < (o.kind === 'boss' ? 15 : 8)) { if (through) met.push([u, o]); else { t = u; hit = o; } }
         }
         s.left -= Math.hypot(nx - s.x, ny - s.y);
         for (const [, o] of met.sort((a, b) => a[0] - b[0])) if (through.size < s.most) { const damage = through.size ? s.damage * s.behind : s.damage; through.add(o); hurt(o, damage, s.vx * s.push, s.vy * s.push, { by: s.by }); if (through.size >= s.most) s.left = 0; }
@@ -3102,7 +3266,10 @@ window.sosaChiraq = (() => {
       // On a phone it holds on to him, otherwise he slides over the screen for a while after every stop.
       const follows = touch && hero.car <= 0 ? 1 : Math.min(1, dt * 9);
       camera.x += (cx - camera.x) * follows; camera.y += (cy - camera.y) * follows;
-      if (state === 'playing' && exp >= nextLevel(level) && hero.leap <= 0 && hero.shocks < GEEKED_OUT.after - 0.9) levelUp();
+      if (clock.boss.banner > 0) clock.boss.banner -= dt;
+      if (state === 'playing' && hero.leap <= 0 && hero.shocks < GEEKED_OUT.after - 0.9) {
+        if (clock.boss.prize > 0 && (clock.boss.prize -= dt) <= 0) levelUp(BOSSES[MAPS[ground1].id].name); else if (exp >= nextLevel(level)) levelUp();
+      }
     }
 
     /* ----- Drawing ----- */
@@ -3131,6 +3298,55 @@ window.sosaChiraq = (() => {
     });
     const ITEM_LIGHT = { potion: '#ff4a6a', grenade: '#6cff7a', molotov: '#ff8a2b', pill: '#3df0e0', lean: '#a05aff', joint: '#6cff7a', nuke: '#ff7a2b', brick: '#ffffff', mag: '#c9b35a', bag: '#ff4a55', xanny: '#9fd0ff', bling: '#ffcf3f' };
 
+    // On the ground: where the bat or the run of a boss will hit
+    function warning(o) {
+      const { swing, rush } = o.about; const x = Math.round(o.x); const y = Math.round(o.y);
+      if (o.act === 'lift') {
+        const t = clamp(1 - o.left / swing.warn);
+        for (const [part, alpha] of [[1, 0.22], [t, 0.32]]) { pen.globalAlpha = alpha; pen.fillStyle = '#ff3048'; pen.beginPath(); pen.ellipse(x, y, swing.reach * part, swing.reach * part / 1.35, 0, 0, TAU); pen.fill(); }
+        pen.globalAlpha = 1; pen.fillStyle = '#ff7a6a';
+        for (let a = 0; a < TAU; a += 0.09) pen.fillRect(Math.round(x + Math.cos(a) * swing.reach), Math.round(y + Math.sin(a) * swing.reach / 1.35), 2, 1);
+      }
+      if (o.act === 'aim') {
+        const t = clamp(1 - o.left / rush.warn); const c = Math.cos(o.way); const n = Math.sin(o.way); const fixed = o.left <= 0.25;
+        for (let k = 22; k < 230; k += 13) {
+          // Arrows on the way, they light up one after another
+          pen.globalAlpha = (k / 230 < t ? 0.85 : 0.3) * (1 - k / 330); pen.fillStyle = fixed ? '#ffffff' : '#ff3048';
+          for (let j = -7; j <= 7; j++) { const f = k - Math.abs(j) * 0.8; pen.fillRect(Math.round(x + c * f - n * j), Math.round(y + n * f + c * j), 3, 2); }
+        }
+        pen.globalAlpha = 1;
+      }
+    }
+    function drawBoss(o, now) {
+      const x = Math.round(o.x); const y = Math.round(o.y); const size = BOSS.size;
+      pen.drawImage(shadow, x - 11 * size, y - 6 * size, 22 * size, 12 * size);
+      if (o.wild) { pen.globalAlpha = 0.55 + (calm ? 0 : Math.sin(now * 9) * 0.2); pen.drawImage(glow(40, '#ff3048'), x - 40, y - 52); pen.globalAlpha = 1; }
+      const picture = bossPicture(o.who, o.angle, ['lift', 'swing', 'stun'].includes(o.act) ? o.act : Math.floor(o.step) % STEPS);
+      pen.drawImage(o.hurt > 0.08 ? tinted(picture, 'rgb(255 255 255 / 0.4)') : picture, x - FRAME.ox * size, y - FRAME.oy * size);
+      if (o.act === 'stun') for (let k = 0; k < 4; k++) { const a = now * 5 + k / 4 * TAU; pen.fillStyle = k % 2 ? '#fff3a8' : '#ffcf3f'; const u = Math.round(x + Math.cos(a) * 15); const v = Math.round(y - 62 + Math.sin(a) * 5); pen.fillRect(u - 2, v, 5, 1); pen.fillRect(u, v - 2, 1, 5); }
+    }
+    // His health is always on the screen. On a narrow one it lies under the rest, the lists of perks and skills make room for it.
+    const narrowBar = () => W < 320;
+    const barRoom = () => (theBoss() && narrowBar() ? 22 : 0);
+    function crown(x, y, big = 1) { pen.fillStyle = '#ffcf3f'; ['1..1..1', '11.1.11', '1111111', '1111111'].forEach((line, j) => [...line].forEach((on, i) => { if (on === '1') pen.fillRect(x + i * big, y + j * big, big, big); })); }
+    function bossBar() {
+      const o = theBoss(); const { banner } = clock.boss;
+      if (o) {
+        const w = narrowBar() ? W - 16 : Math.min(200, W - 220); const x = Math.round((W - w) / 2); const y = (narrowBar() ? 46 : 5) + inset[0]; const part = clamp(o.life / o.full);
+        pen.fillStyle = 'rgb(8 7 14 / 0.7)'; pen.fillRect(x - 3, y - 2, w + 6, 20);
+        crown(x, y); write(pen, o.about.name, x + 11, y, o.about.color);
+        const text = o.wild ? 'MAD' : `${Math.ceil(part * 100)}%`; write(pen, text, x + w - wide(text), y, o.wild ? '#ff4a55' : '#c2c6d2');
+        pen.fillStyle = '#0a0912'; pen.fillRect(x, y + 8, w, 8); pen.fillStyle = '#3d0713'; pen.fillRect(x + 1, y + 9, w - 2, 6);
+        pen.fillStyle = '#a3142b'; pen.fillRect(x + 1, y + 9, Math.ceil((w - 2) * part), 6); pen.fillStyle = '#f0505a'; pen.fillRect(x + 1, y + 9, Math.ceil((w - 2) * part), 3);
+        pen.fillStyle = '#ffcf3f'; pen.fillRect(Math.round(x + w * BOSS.wild), y + 8, 1, 8);
+      }
+      if (banner > 0 && o) {
+        const size = W < 220 ? 2 : 4; const y = Math.round(H * 0.26); pen.globalAlpha = Math.min(1, banner * 2);
+        pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(0, y - 26, W, 36 + size * 6);
+        crown(Math.round(W / 2) - 10, y - 20, 3); middle(pen, o.about.name, W / 2, y, o.about.color, size); pen.globalAlpha = 1;
+      }
+    }
+
     function scene(now) {
       const jolt = shake > 0 ? [Math.round(between(-shake, shake) * 0.5), Math.round(between(-shake, shake) * 0.5)] : [0, 0];
       const cx = clamp(Math.round(camera.x) + jolt[0], 0, Math.max(0, WORLD.w - W)); const cy = clamp(Math.round(camera.y) + jolt[1], 0, Math.max(0, WORLD.h - H));
@@ -3145,9 +3361,10 @@ window.sosaChiraq = (() => {
       for (const b of bodies) {
         if (!near(b.x, b.y)) continue;
         pen.globalAlpha = Math.ceil(clamp((2 - b.age) / 0.5) * 4) / 4;
-        at(fallenPicture(b.key, b.look, b.angle, b.age > 0.14 ? 1 : 0), b.x, b.y, LYING.ox, LYING.oy);
+        at(fallenPicture(b.key, b.look, b.angle, b.age > 0.14 ? 1 : 0, b.size), b.x, b.y, LYING.ox * (b.size || 1), LYING.oy * (b.size || 1));
       }
       pen.globalAlpha = 1;
+      for (const o of opps) if (o.kind === 'boss') warning(o);
       const list = [];
       if (ground1) neon(now, near);
       // Nobody may hide behind a container: it gets clear.
@@ -3171,7 +3388,8 @@ window.sosaChiraq = (() => {
         if (p.key === 'flood') { const y = p.y - 87; pen.drawImage(glow(44, '#dfe9ff'), p.x - 44, y - 33); pen.drawImage(glow(20, '#ffffff'), p.x - 20, y - 15); }
         if (p.key === 'cop') { const on = calm ? 0 : Math.floor(now * 3 + p.x) % 2; const color = on ? '#ff3048' : '#3a7cff'; const side1 = p.q % 2 ? (on ? -6 : 6) : 0; pen.drawImage(glow(30, color), p.x - 30 + side1, p.y - 42); pen.fillStyle = color; pen.fillRect(p.x - 2 + side1, p.y - 21, 4, 3); }
       }]);
-      for (const o of opps) if (near(o.x, o.y)) list.push([o.y, () => {
+      for (const o of opps) if (near(o.x, o.y, 90)) list.push([o.y, () => {
+        if (o.kind === 'boss') { drawBoss(o, now); return; }
         at(shadow, o.x, o.y, 11, 6);
         const picture = oppPicture(o.kind, o.who, o.angle, Math.floor(o.step) % STEPS, o.punch > 0 ? (o.punch < 0.22 ? 1 : 2) : 0, o.armed);
         at(o.hurt > 0.04 ? tinted(picture, 'rgb(255 255 255 / 0.75)') : picture, o.x, o.y, FRAME.ox, FRAME.oy);
@@ -3414,7 +3632,7 @@ window.sosaChiraq = (() => {
       const works = (kind, left) => { const p = PERKS[kind]; return p ? [p.tag, left, kind === 'audi' ? audiSeconds() : p.seconds, p.color] : [EXTRAS[kind].tag || EXTRAS[kind].name, left, seconds(kind), ITEM_LIGHT[kind]]; };
       [[pillName(), hero.fast, seconds('pill'), ITEM_LIGHT.pill], works('lean', slow), [BELLY.tag, hero.belly, BELLY.seconds, BELLY.color], works('joint', hero.safe), works('xanny', hero.xanny), works('bling', hero.bling), works('ammo', hero.ammoLeft), works('boom', hero.boom), works('vampire', hero.vampire), works('feds', hero.feds), works('minigun', hero.mini), works('audi', hero.car), works('glo', Math.max(0, ...friends.map((f) => f.left))), works('aezakmi', clock.quiet), [LOOT.almost.tag, hero.almost ? 1 : 0, 1, LOOT.almost.color]]
         .filter(([, left]) => left > 0).forEach(([name, left, all, color], i) => {
-          const at = y + 39 + i * 10;
+          const at = y + 39 + barRoom() + i * 10;
           pen.fillStyle = 'rgb(8 7 14 / 0.6)'; pen.fillRect(x - 2, at - 2, 66, 9);
           write(pen, name, x, at, color);
           pen.fillStyle = color; pen.fillRect(x + 36, at + 1, Math.ceil(25 * clamp(left / all)), 3);
@@ -3433,7 +3651,7 @@ window.sosaChiraq = (() => {
       // The skills of this round
       const list = Object.keys(SKILLS).filter(has).map((kind) => [has(kind) > 1 ? `${SKILLS[kind].tag} X${has(kind)}` : SKILLS[kind].tag, SKILLS[kind].color]);
       list.forEach(([text, color], i) => {
-        const top1 = y + 44 + i * 9;
+        const top1 = y + 44 + barRoom() + i * 9;
         pen.fillStyle = 'rgb(36 18 63 / 0.75)'; pen.fillRect(right - wide(text) - 7, top1 - 2, wide(text) + 9, 9);
         pen.fillStyle = '#ffcf3f'; pen.fillRect(right - wide(text) - 7, top1 - 2, 1, 9);
         write(pen, text, right - wide(text), top1, color);
@@ -3448,6 +3666,7 @@ window.sosaChiraq = (() => {
         const o = OUTFITS[opened.fit]; const at = Math.round(H * 0.24);
         middle(pen, `${o.name} FIT`, W / 2, at, o.color, 2); middle(pen, 'UNLOCKED', W / 2, at + 15, '#ffcf3f', 2);
       }
+      bossBar();
       const by = Math.min(5, 1 + Math.floor(combo.count / 5));
       if (by > 1) write(pen, `X${by}`, right - wide(`X${by}`, 2), y + 27, '#39ff7a', 2);
     }
@@ -3817,7 +4036,7 @@ window.sosaChiraq = (() => {
       const gap = 7; const w = narrow ? Math.min(W - 16, 200) : Math.min(Math.floor((W - 14 - (many - 1) * gap) / many), 124); const h = narrow ? 69 : skills ? 122 : Math.max(100, ...offers.map((kind) => 66 + wrap(PERKS[kind].name, 2, w - 8).length * 13 + wrap(PERKS[kind].text, 1, w - 12).length * 8));
       const high = narrow ? many * (h + 10) - 10 : h;
       const top = Math.round((H - high) / 2) + (H > W ? 12 : narrow || !skills ? -10 : 8);
-      middle(pen, loot ? EXTRAS.bag.name : `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', 3);
+      middle(pen, loot ? EXTRAS.bag.name : prize ? `${prize} IS DOWN` : `LEVEL ${level}`, W / 2, top - 34, '#ffcf3f', prize && W < 220 ? 2 : 3);
       middle(pen, since < sure ? 'TAP X AGAIN TO END THE ROUND' : loot ? 'TAKE ONE CARD' : skills ? 'CHOOSE ONE SKILL' : 'CHOOSE ONE PERK', W / 2, top - 14, '#ffffff');
       perkCards = offers.map((kind, i) => {
         const skill = SKILLS[kind]; const p = skill || PERKS[kind]; const on = i === chosenPerk || touch;
@@ -3970,6 +4189,7 @@ window.sosaChiraq = (() => {
       belly() { tone('sine', 70, 190, 0.5, 0.5); crack(900, 0.5, 0.25); [262, 330, 392, 523, 659].forEach((f, i) => tone('triangle', f, f * 1.02, 0.3, 0.12, 0.06 + i * 0.07)); },
       minigun() { crack(5600, 0.06, 0.2); tone('triangle', 230, 80, 0.045, 0.17); },
       pop() { if (performance.now() - lastPop < 70) return; lastPop = performance.now(); crack(2400, 0.28, 0.34); tone('sine', 130, 40, 0.2, 0.3); },
+      king() { [55, 55, 41].forEach((f, i) => { tone('sawtooth', f * 2, f * 1.9, 0.5, 0.16, i * 0.28); tone('sine', f * 1.6, f * 0.8, 0.6, 0.6, i * 0.28); crack(500, 0.25, 0.3, 'lowpass', i * 0.28); }); },
       bump() { if (performance.now() - lastBump < 60) return; lastBump = performance.now(); crack(700, 0.12, 0.4); tone('sine', 120, 45, 0.14, 0.4); },
       motor(k) { tone('sawtooth', 48 + k * 62, 44 + k * 66, 0.13, 0.05 + k * 0.03); },
       level() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, 0.14, 0.05, i * 0.07)); },
@@ -4266,6 +4486,7 @@ window.sosaChiraq = (() => {
       for (let who = 0; who < POLICE.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('police', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1));
       for (const [kind, list] of [['snitch', SNITCHES], ['police', POLICE], ['swat', SQUAD]]) list.forEach((_, who) => { for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture(kind, who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, true)); });
       for (let who = 0; who < CREW.length; who++) for (let a = 0; a < 8; a++) for (let f = 0; f < STEPS + 2; f++) jobs.push(() => oppPicture('gang', who, a / 8 * TAU, f < STEPS ? f : 0, f < STEPS ? 0 : f - STEPS + 1, CREW[who].weapon === 'bat'));
+      KINGS.forEach((_, who) => { for (let a = 0; a < 8; a++) for (const pose of [...Array(STEPS).keys(), 'lift', 'swing', 'stun']) jobs.push(() => bossPicture(who, a / 8 * TAU, pose)); });
       for (const [r, color] of [[120, 0], [120, 1], [GEEKED_OUT.reach, 0], [GEEKED_OUT.reach, 1]]) jobs.push(() => glow(r, GEEKED_OUT.colors[color]));
       for (let a = 0; a < 24; a++) jobs.push(() => carPicture(a / 24 * TAU));
       Object.keys(PERKS).forEach((kind) => jobs.push(() => perkPicture(kind, guests[0])));
@@ -4284,7 +4505,7 @@ window.sosaChiraq = (() => {
     return {
       finish, pause, resume, play, pick, tick, sound, state: () => state, held, stick, sight, audio, deck: () => deck, aim,
       fire(on) { firing = on; }, hero: () => hero, opps: () => opps, drops: () => drops, score: () => score, time: () => time,
-      carPicture, perkPicture, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
+      carPicture, perkPicture, oppPicture, bossPicture, theBoss, bossComes, itemPicture, render, suv, person, heroPicture, OUTFITS, fit: () => outfit,
       drop, streetPool, give(kind) { drops.push({ kind, x: hero.x, y: hero.y, age: 1, life: 9 }); }, enter, chosen, RATES, PERKS, SKILLS, useSkill, has, struck, usePerk, takePerk, levelUp, offers: () => offers, offer(...list) { offers = list; }, level: () => level, friend: () => friends[0] || null, friends: () => friends, power, FITS, unlock, full, menu: () => menu, menuKeys: () => menuKeys, menuButton, ladderButton, player: () => player, posted: () => posted, finishRound, quiet: () => clock.quiet, clock: () => clock, wave: () => wave, guest: () => guests[0], guests: () => guests, slow: () => slow, ways: way, wayFrom, free, get blocked() { return blocked; }, cellOf,
       swap, change, carried, takeButton, openBag, loot: () => loot, putDown, lastOne, ON_GROUND, BAG,
       bombs: () => bombs, fires: () => fires, shots: () => shots,
